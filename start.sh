@@ -51,7 +51,7 @@ is_windows_shell() {
 
 wait_for_service() {
     local svc_name="$1"
-    local container_name="pocketpro_nyl_${svc_name}"
+    local container_name="pocketpro_nygames_${svc_name}"
     local max_checks=${2:-30}
     local interval=${3:-5}
     echo "Waiting for ${svc_name} to be running/healthy (timeout ${max_checks}*${interval}s)..."

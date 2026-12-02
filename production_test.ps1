@@ -33,13 +33,25 @@ function Get-PublishedHostPort([string]$Container, [int]$ContainerPort, [int]$Fa
     return $Fallback
 }
 
+function Get-HostPortSetting([string]$Name, [string]$Default) {
+    # start.sh exports the resolved (possibly bumped) host ports into
+    # this process environment; those win over .env, which still holds
+    # the preferred ports the resolver may have bumped away from.
+    $fromEnv = [Environment]::GetEnvironmentVariable($Name)
+    if ($fromEnv) { return [int]$fromEnv }
+    return [int](Read-DotEnvValue $Name $Default)
+}
+
 $bindHost = "127.0.0.1"
-$frontendPortEnv = [int](Read-DotEnvValue "FRONTEND_HOST_PORT" "3000")
-$backendPortEnv = [int](Read-DotEnvValue "BACKEND_HOST_PORT" "5001")
-$chromaPortEnv = [int](Read-DotEnvValue "CHROMA_HOST_PORT" "8001")
-$frontendPort = Get-PublishedHostPort "pocketpro_nyl_frontend" 80 $frontendPortEnv
-$backendPort = Get-PublishedHostPort "pocketpro_nyl_backend" 5000 $backendPortEnv
-$chromaPort = Get-PublishedHostPort "pocketpro_nyl_chroma" 8000 $chromaPortEnv
+$frontendPortEnv = Get-HostPortSetting "FRONTEND_HOST_PORT" "3000"
+$backendPortEnv = Get-HostPortSetting "BACKEND_HOST_PORT" "5001"
+$chromaPortEnv = Get-HostPortSetting "CHROMA_HOST_PORT" "8001"
+# Container names must match docker-compose.yml (pocketpro_nygames_*).
+# The old pocketpro_nyl_* names never match, so every lookup fell back
+# to .env ports and graded whatever else answered there.
+$frontendPort = Get-PublishedHostPort "pocketpro_nygames_frontend" 80 $frontendPortEnv
+$backendPort = Get-PublishedHostPort "pocketpro_nygames_backend" 5000 $backendPortEnv
+$chromaPort = Get-PublishedHostPort "pocketpro_nygames_chroma" 8000 $chromaPortEnv
 $frontendBase = "http://${bindHost}:${frontendPort}"
 $backendBase = "http://${bindHost}:${backendPort}"
 
@@ -81,11 +93,11 @@ Write-Report "[1] CONTAINER HEALTH CHECK" -Color Yellow
 Write-Report "------------------------------------------------------------"
 $containerCount = 0
 $healthyCount = 0
-$containerLines = docker ps --no-trunc --filter "name=pocketpro_nyl"
+$containerLines = docker ps --no-trunc --filter "name=pocketpro_nygames"
 $containerTargets = @(
-    @{ name = "pocketpro_nyl_frontend"; healthyKeyword = "Up" }
-    @{ name = "pocketpro_nyl_backend"; healthyKeyword = "healthy|Up" }
-    @{ name = "pocketpro_nyl_chroma"; healthyKeyword = "Up" }
+    @{ name = "pocketpro_nygames_frontend"; healthyKeyword = "Up" }
+    @{ name = "pocketpro_nygames_backend"; healthyKeyword = "healthy|Up" }
+    @{ name = "pocketpro_nygames_chroma"; healthyKeyword = "Up" }
 )
 foreach ($target in $containerTargets) {
     $line = $containerLines | Where-Object { $_ -match $target.name } | Select-Object -First 1
@@ -98,6 +110,9 @@ foreach ($target in $containerTargets) {
     }
 }
 Write-Report "Summary: $healthyCount/$containerCount containers healthy`n" -Color Cyan
+if ($healthyCount -eq 0) {
+    Write-Report "  [WARN] NYL containers not found: endpoint results below grade the fallback ports, not a verified NYL stack." -Color Yellow
+}
 
 Write-Report "[2] FRONTEND HTML VALIDATION" -Color Yellow
 Write-Report "------------------------------------------------------------"
