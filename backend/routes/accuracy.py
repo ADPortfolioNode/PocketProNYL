@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from services.accuracy_history import build_accuracy_history
 from services.accuracy_report import build_accuracy_report, build_all_games_accuracy
 from services.accuracy_overview import build_accuracy_overview
+from services.ground_truth_table import build_ground_truth_table
 from services.suggestion_ledger import suggestion_ledger
 from utils.validation import _require_game_key
 
@@ -87,6 +88,37 @@ async def accuracy_all_games():
         return await asyncio.to_thread(build_all_games_accuracy)
     except Exception as exc:
         return {"status": "error", "message": str(exc)}
+
+
+@router.get("/api/ground_truth_table")
+async def ground_truth_table(
+    game: str | None = Query(None, description="Optional game key; omit for every game"),
+    include_simulated: bool = Query(True, description="Include retro-test rows, labelled simulated"),
+    limit: int = Query(1000, ge=1, le=5000, description="Maximum rows to return"),
+):
+    """Single cross-reference table: every suggestion vs its real target draw.
+
+    Each row names the suggestion date, the next draw after it (its
+    target), the real draw record for that target when present, and the
+    grade against that record. Served suggestions and experiments are
+    real evidence; retro-test rows are included only as simulated
+    evidence and never count toward the real totals.
+    """
+    game_key = None
+    if game:
+        try:
+            game_key = _require_game_key(game)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+    try:
+        return await asyncio.to_thread(
+            build_ground_truth_table,
+            game_key,
+            include_simulated=include_simulated,
+            limit=limit,
+        )
+    except Exception as exc:
+        return {"status": "error", "game": game_key, "message": str(exc)}
 
 
 @router.get("/api/suggestion_ledger")
