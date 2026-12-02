@@ -16,6 +16,16 @@ graded against that real draw. When it is not in yet, the row stays
 pending with the scheduled next draw named. Retro-test rows are
 included only as simulated evidence: they are graded against real past
 draws, but they were not served live and never count as real evidence.
+
+This table is also the app's single source for real-world accuracy:
+the accuracy report, overview, history, experiment accuracy, and the
+graded-reweight evidence all derive from these canonical rows (via
+``canonical_game_rows`` / ``table_row_to_graded``) instead of grading
+the ledger or experiments through separate paths. Consumers that need
+the unbiased archive filter to ``source_type == "ledger"`` rows; the
+report uses every real row. No separate accuracy UI exists or is
+needed — the existing panels read the same payloads, now backed by
+this one cross-reference.
 """
 
 from __future__ import annotations
@@ -26,10 +36,56 @@ from datetime import datetime, timezone
 from typing import Any
 
 from config import GAME_CONFIGS
-from services.accuracy_report import _merged_entries
 from services.suggestion_dates import parse_served, suggestion_date
 from services.suggestion_grader import grade_entries
 from services.suggestion_ledger import suggestion_ledger
+
+
+def _dedupe_key(entry: dict):
+    """Identity of one served pick: serve minute + numbers.
+
+    The ledger and the experiment store record the SAME serve event
+    twice (both are written by _normalize_prediction_result, seconds
+    apart), so the table must not show or count it twice. Minute
+    granularity absorbs that skew; identical numbers served in the
+    same minute are the same suggestion for grading purposes. Entries
+    without a serve timestamp are never deduped.
+    """
+    epoch = entry.get("served_at_epoch")
+    try:
+        minute = int(float(epoch) // 60) if epoch is not None else None
+    except (TypeError, ValueError):
+        minute = None
+    return (minute, tuple(entry.get("primary") or []),
+            tuple(entry.get("bonus") or []))
+
+
+def _merged_entries(ledger_entries, experiment_entries):
+    """Ledger + experiment suggestions, one row per served pick.
+
+    The ledger is kept whole (it carries the stored targets); an
+    experiment row that duplicates a ledger row is dropped, and the
+    ledger row is flagged ``_also_experiment`` so experiment-scoped
+    views can still include that pick without grading it twice. The
+    result is sorted by serve time, so the last-N slice is the most
+    recent suggestions from either source.
+    """
+    seen: dict[tuple, dict] = {}
+    merged = []
+    for entry in ledger_entries:
+        entry = dict(entry)
+        key = _dedupe_key(entry)
+        if key[0] is not None:
+            seen[key] = entry
+        merged.append(entry)
+    for entry in experiment_entries or []:
+        key = _dedupe_key(entry)
+        if key[0] is not None and key in seen:
+            seen[key]["_also_experiment"] = True
+            continue
+        merged.append(dict(entry))
+    merged.sort(key=lambda e: float(e.get("served_at_epoch") or 0))
+    return merged
 
 SCHEMA_VERSION = 1
 
@@ -62,7 +118,13 @@ COLUMNS: list[dict[str, str]] = [
     {"name": "p_value_at_least_these_hits", "type": "number|null", "meaning": "Exact chance of at least this many hits, when graded."},
     {"name": "model", "type": "string|null", "meaning": "Model/strategy that produced the suggestion."},
     {"name": "model_version", "type": "string|null", "meaning": "Fingerprint of the producing configuration, when available."},
+    {"name": "source", "type": "string|null", "meaning": "Recorded source of the suggestion (api, experiment, retro_backtest, ...)."},
     {"name": "recent_k", "type": "integer|null", "meaning": "Recent-draw window used for the suggestion, when recorded."},
+    {"name": "strategy_weights", "type": "object", "meaning": "Strategy weights behind the suggestion, when recorded."},
+    {"name": "strategy_contributions", "type": "object", "meaning": "Numbers each strategy contributed to the suggestion, when recorded."},
+    {"name": "hit_distribution_by_chance", "type": "number[]", "meaning": "Exact chance distribution of primary hits for a random ticket of this shape."},
+    {"name": "prize_tier", "type": "object|null", "meaning": "Prize tier the graded ticket reached, when graded."},
+    {"name": "also_recorded_as_experiment", "type": "boolean", "meaning": "True when this served pick was also recorded as a prediction experiment (deduped to one row)."},
     {"name": "run_id", "type": "string|null", "meaning": "Retro-test run id for simulated rows."},
     {"name": "reason", "type": "string|null", "meaning": "Plain reason a row is pending or not gradable."},
 ]
@@ -164,7 +226,13 @@ def _real_row(game: str, entry: dict, graded: dict) -> dict[str, Any]:
         "p_value_at_least_these_hits": graded.get("p_value_at_least_these_hits"),
         "model": graded.get("model") or entry.get("model"),
         "model_version": graded.get("model_version") or entry.get("model_version"),
+        "source": graded.get("source") or entry.get("source"),
         "recent_k": graded.get("recent_k") if graded.get("recent_k") is not None else entry.get("recent_k"),
+        "strategy_weights": graded.get("strategy_weights") or entry.get("strategy_weights") or {},
+        "strategy_contributions": graded.get("strategy_contributions") or entry.get("strategy_contributions") or {},
+        "hit_distribution_by_chance": graded.get("hit_distribution_by_chance") or [],
+        "prize_tier": graded.get("tier"),
+        "also_recorded_as_experiment": bool(entry.get("_also_experiment")),
         "run_id": None,
         "reason": graded.get("reason"),
     }
@@ -215,7 +283,13 @@ def _retro_row(game: str, stored: dict) -> dict[str, Any]:
         "p_value_at_least_these_hits": stored.get("p_value_at_least_these_hits"),
         "model": stored.get("model"),
         "model_version": stored.get("model_version"),
+        "source": stored.get("source") or "retro_backtest",
         "recent_k": stored.get("history_draws_used"),
+        "strategy_weights": stored.get("strategy_weights") or {},
+        "strategy_contributions": stored.get("strategy_contributions") or {},
+        "hit_distribution_by_chance": stored.get("hit_distribution_by_chance") or [],
+        "prize_tier": stored.get("tier"),
+        "also_recorded_as_experiment": False,
         "run_id": stored.get("run_id"),
         "reason": None,
     }
@@ -294,6 +368,114 @@ def _summary(rows: list[dict[str, Any]], games: list[str], excluded: dict[str, s
     }
 
 
+def table_row_to_graded(row: dict[str, Any]) -> dict[str, Any]:
+    """Adapt one canonical table row to the graded-row shape stats use.
+
+    This is the only bridge between the table and the statistics code:
+    accuracy consumers take canonical rows, adapt them here, and never
+    grade ledger/experiment entries through a separate path.
+    """
+    status = {
+        "graded": "graded",
+        "pending_draw_not_in_record": "pending",
+    }.get(row.get("ground_truth_status"), row.get("ground_truth_status"))
+    return {
+        "id": row.get("source_id"),
+        "row_id": row.get("row_id"),
+        "game": row.get("game"),
+        "status": status,
+        "ground_truth_status": row.get("ground_truth_status"),
+        "evidence_class": row.get("evidence_class"),
+        "source_type": row.get("source_type"),
+        "also_recorded_as_experiment": bool(row.get("also_recorded_as_experiment")),
+        "numbers": list(row.get("predicted_numbers") or []),
+        "bonus_numbers": list(row.get("predicted_bonus_numbers") or []),
+        "served_at": row.get("suggestion_datetime"),
+        "suggestion_date": row.get("suggestion_date"),
+        "expected_draw_date": row.get("target_draw_date"),
+        "expected_draw_session": row.get("target_draw_session"),
+        "target_draw_date": row.get("target_draw_date"),
+        "target_draw_session": row.get("target_draw_session"),
+        "target_draw_time": row.get("scheduled_target_draw_time"),
+        "target_basis": row.get("target_basis"),
+        "actual_draw_date": row.get("actual_draw_date"),
+        "actual_draw_session": row.get("actual_draw_session"),
+        "actual_numbers": list(row.get("actual_numbers") or []),
+        "actual_bonus_numbers": list(row.get("actual_bonus_numbers") or []),
+        "draw_source": row.get("draw_source"),
+        "matched_numbers": list(row.get("matched_numbers") or []),
+        "hits": row.get("hits"),
+        "bonus_hit": row.get("bonus_hit"),
+        "expected_hits_by_chance": row.get("expected_hits_by_chance"),
+        "p_value_at_least_these_hits": row.get("p_value_at_least_these_hits"),
+        "hit_distribution_by_chance": row.get("hit_distribution_by_chance") or [],
+        "tier": row.get("prize_tier"),
+        "model": row.get("model"),
+        "model_version": row.get("model_version"),
+        "source": row.get("source"),
+        "recent_k": row.get("recent_k"),
+        "strategy_weights": row.get("strategy_weights") or {},
+        "strategy_contributions": row.get("strategy_contributions") or {},
+        "reason": row.get("reason"),
+    }
+
+
+def canonical_game_rows(
+    game: str,
+    *,
+    ledger=None,
+    ledger_entries=None,
+    draws=None,
+    experiment_entries=None,
+    loader=None,
+    include_experiments: bool = True,
+) -> dict[str, Any]:
+    """Canonical real rows for one game, in serve-time order.
+
+    This is the single grading path for real-world accuracy: merged
+    ledger + experiment entries (deduped to one row per served pick)
+    graded once against the game record. ``draws=None`` uses the live
+    loader plus verified fallback; an explicit list is a closed world.
+    """
+    ledger_obj = ledger or suggestion_ledger
+    if ledger_entries is None:
+        ledger_entries = sorted(
+            ledger_obj.read_suggestions(game),
+            key=lambda e: float(e.get("served_at_epoch") or 0),
+        )
+    else:
+        ledger_entries = sorted(
+            ledger_entries,
+            key=lambda e: float(e.get("served_at_epoch") or 0),
+        )
+    if not include_experiments:
+        experiment_entries = []
+    elif experiment_entries is None:
+        try:
+            from services.experiment_accuracy import read_prediction_experiments
+
+            experiment_entries = read_prediction_experiments(game)
+        except Exception:
+            experiment_entries = []
+    try:
+        reported = ledger_obj.read_feedback(game)
+    except Exception:
+        reported = []
+    entries = _merged_entries(ledger_entries, experiment_entries)
+    graded, info = grade_entries(
+        game, entries, draws=draws, reported=reported, loader=loader)
+    rows = [_real_row(game, entry, graded_row)
+            for entry, graded_row in zip(entries, graded)]
+    return {
+        "game": game,
+        "rows": rows,
+        "graded": [table_row_to_graded(row) for row in rows],
+        "ledger_size": len(ledger_entries),
+        "experiments_size": len(experiment_entries),
+        "info": info,
+    }
+
+
 def build_ground_truth_table(
     game: str | None = None,
     *,
@@ -327,30 +509,18 @@ def build_ground_truth_table(
             continue
         try:
             ledger = (ledgers_by_game or {}).get(game_key) or suggestion_ledger
-            ledger_entries = sorted(
-                ledger.read_suggestions(game_key),
-                key=lambda e: float(e.get("served_at_epoch") or 0),
-            )
-            if experiments_by_game is not None:
-                experiment_entries = experiments_by_game.get(game_key) or []
-            else:
-                try:
-                    from services.experiment_accuracy import read_prediction_experiments
-
-                    experiment_entries = read_prediction_experiments(game_key)
-                except Exception:
-                    experiment_entries = []
-            entries = _merged_entries(ledger_entries, experiment_entries)
             draws = draws_by_game.get(game_key, []) if draws_by_game is not None else None
-            graded, _info = grade_entries(
+            canonical = canonical_game_rows(
                 game_key,
-                entries,
+                ledger=ledger,
                 draws=draws,
-                reported=ledger.read_feedback(game_key),
+                experiment_entries=(
+                    experiments_by_game.get(game_key) or []
+                    if experiments_by_game is not None else None
+                ),
                 loader=loader,
             )
-            for entry, graded_row in zip(entries, graded):
-                rows.append(_real_row(game_key, entry, graded_row))
+            rows.extend(canonical["rows"])
             if include_simulated:
                 if retro_rows_by_game is not None:
                     retro_rows = retro_rows_by_game.get(game_key) or []

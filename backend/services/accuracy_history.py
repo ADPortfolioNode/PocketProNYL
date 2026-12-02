@@ -20,9 +20,7 @@ from datetime import date
 from typing import Any
 
 from services.accuracy_report import _unique_tickets
-from services.experiment_accuracy import read_prediction_experiments
-from services.suggestion_grader import grade_entries
-from services.suggestion_ledger import suggestion_ledger
+from services.ground_truth_table import canonical_game_rows, table_row_to_graded
 
 
 def _period_key(suggestion_date: str | None, period: str) -> str:
@@ -84,21 +82,22 @@ def build_accuracy_history(game: str, period: str = "monthly", *,
     """Accuracy over time for one game, from ledger + experiment rows."""
     if period not in ("monthly", "weekly"):
         raise ValueError("period must be 'monthly' or 'weekly'")
-    if entries is None:
-        entries = sorted(suggestion_ledger.read_suggestions(game),
-                         key=lambda e: float(e.get("served_at_epoch") or 0))
-    try:
-        reported = suggestion_ledger.read_feedback(game)
-    except Exception:
-        reported = []
-    graded, _info = grade_entries(game, entries, draws=draws, reported=reported)
-    if experiment_entries is None:
-        try:
-            experiment_entries = read_prediction_experiments(game)
-        except Exception:
-            experiment_entries = []
-    exp_graded, _ = grade_entries(game, experiment_entries, draws=draws,
-                                  reported=reported)
+    # Both series derive from the one canonical table: ledger rows for
+    # the unbiased series, and experiment rows (including picks also
+    # recorded in the ledger, flagged at merge time) for the experiment
+    # series. One grading, two honest views — never two gradings that
+    # could disagree.
+    canonical = canonical_game_rows(
+        game,
+        ledger_entries=entries,
+        draws=draws,
+        experiment_entries=experiment_entries,
+    )
+    graded = [table_row_to_graded(row) for row in canonical["rows"]
+              if row.get("source_type") == "ledger"]
+    exp_graded = [table_row_to_graded(row) for row in canonical["rows"]
+                  if row.get("source_type") == "experiment"
+                  or row.get("also_recorded_as_experiment")]
     return {
         "status": "ok",
         "game": game,
