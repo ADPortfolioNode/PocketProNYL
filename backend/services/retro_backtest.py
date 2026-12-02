@@ -127,7 +127,8 @@ def _session(draw: Draw) -> str:
 
 def _score_trial(game: str, rules, ticket_numbers: list[int], ticket_bonus: list[int],
                  target: Draw, *, model: str, weights: dict, contributions: dict,
-                 history_draws_used: int, run_id: str, target_index: int | None = None) -> dict:
+                 history_draws_used: int, run_id: str, target_index: int | None = None,
+                 as_of_draw: Draw | None = None) -> dict:
     """Grade one retro pick with the live grader's scoring rules."""
     hits_set = sorted(set(ticket_numbers) & set(target.primary))
     hits = len(hits_set)
@@ -155,6 +156,13 @@ def _score_trial(game: str, rules, ticket_numbers: list[int], ticket_bonus: list
         "actual_bonus_numbers": [int(n) for n in target.bonus or []],
         "actual_draw_date": target.draw_date.isoformat() if target.draw_date else None,
         "actual_draw_session": _session(target) or None,
+        # Cross-reference dates: the suggestion is made as of the last
+        # history draw, and its target is the next real draw after it.
+        "suggestion_date": as_of_draw.draw_date.isoformat() if as_of_draw and as_of_draw.draw_date else None,
+        "as_of_draw_date": as_of_draw.draw_date.isoformat() if as_of_draw and as_of_draw.draw_date else None,
+        "as_of_draw_session": _session(as_of_draw) or None if as_of_draw else None,
+        "target_draw_date": target.draw_date.isoformat() if target.draw_date else None,
+        "target_draw_session": _session(target) or None,
         "target_draw_id": target.draw_id,
         # Position of the target in the draws list this run replayed. The
         # paired champion/challenger gate joins on this, not on draw ids:
@@ -276,6 +284,7 @@ def run_retro_backtest(
             history_draws_used=len(history),
             run_id=run_id,
             target_index=i,
+            as_of_draw=history[-1] if history else None,
         ))
 
     if persist and rows:
