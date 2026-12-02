@@ -9,12 +9,14 @@ import './WorkflowChart.css';
  * the kept-weights validation score vs the untouched holdout, the gap
  * against the 2-point line, and the warning reason in words as a PNG.
  * Refreshes every 2s while training runs (`active`) and at `refreshMs`
- * when idle, so the picture tracks the last completed tuning. On any
- * image error the chart hides itself instead of breaking the panel.
+ * when idle, so the picture tracks the last completed tuning. An image
+ * error hides the chart for that refresh tick only — the next tick
+ * retries, so one transient failure (e.g. the backend still starting)
+ * cannot blank the training chart for the rest of the session.
  */
 export default function TrainingChart({ game, refreshMs = 15000, active = false, signal, title, testId }) {
   const [tick, setTick] = useState(0);
-  const [failed, setFailed] = useState(false);
+  const [failedTick, setFailedTick] = useState(-1);
 
   useEffect(() => {
     const id = setInterval(() => setTick((t) => t + 1), active ? 2000 : refreshMs);
@@ -27,7 +29,7 @@ export default function TrainingChart({ game, refreshMs = 15000, active = false,
     setTick((t) => t + 1);
   }, [signal]);
 
-  if (failed) return null;
+  if (failedTick === tick) return null;
 
   const params = new URLSearchParams({ t: String(tick) });
   if (game) params.set('game', game);
@@ -43,7 +45,7 @@ export default function TrainingChart({ game, refreshMs = 15000, active = false,
         </span>
       </figcaption>
       <span className="workflow-chart__sweep" aria-hidden="true" />
-      <img src={src} alt="Training validation/holdout gap chart" onError={() => setFailed(true)} />
+      <img src={src} alt="Training validation/holdout gap chart" onError={() => setFailedTick(tick)} />
     </figure>
   );
 }
