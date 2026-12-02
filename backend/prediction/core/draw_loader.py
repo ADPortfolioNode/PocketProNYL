@@ -295,7 +295,6 @@ def from_chroma(game: str, limit: int = 500) -> list[Draw]:
     are dropped, and exact duplicates are collapsed.
     """
     from services.chroma_client import chroma_client
-    from utils.game_validation import validate_game_record
 
     game_key = str(game or "").strip().lower()
     collection = chroma_client.client.get_collection(game_key)
@@ -311,6 +310,17 @@ def from_chroma(game: str, limit: int = 500) -> list[Draw]:
         data = collection.get(limit=fetch_limit, offset=max(0, total - fetch_limit), include=["metadatas"])
         metadatas = list(data.get("metadatas") or [])
         ids = list(data.get("ids") or [])
+
+    return _finalize_draws(metadatas, ids, game_key, limit)
+
+
+def _finalize_draws(metadatas, ids, game_key, limit):
+    """Validate, parse, sort oldest-first, dedupe, keep the newest ``limit``.
+
+    Shared by from_chroma and from_chroma_path so both read paths produce
+    identical draw lists from the same stored rows.
+    """
+    from utils.game_validation import validate_game_record
 
     kept_meta: list[dict] = []
     kept_ids: list = []
@@ -342,3 +352,34 @@ def from_chroma(game: str, limit: int = 500) -> list[Draw]:
     if len(unique) > fetch_limit:
         unique = unique[-fetch_limit:]
     return unique
+
+
+def from_chroma_path(game: str, path, limit: int = 500) -> list[Draw]:
+    """Load the most recent draw history of ``game`` from a local Chroma store.
+
+    Same parse/validate/sort/dedupe as :func:`from_chroma`, but reads a local
+    ``PersistentClient`` store directory instead of the live Chroma server —
+    for offline verification (dry runs) when the stack is down. Point it at a
+    copy of the store, never at the live store path.
+    """
+    import chromadb
+    from chromadb.config import Settings
+
+    game_key = str(game or "").strip().lower()
+    client = chromadb.PersistentClient(
+        path=str(path), settings=Settings(anonymized_telemetry=False))
+    collection = client.get_collection(game_key)
+    total = int(collection.count() or 0)
+    if total <= 0:
+        return []
+
+    if total <= FULL_SCAN_MAX_ROWS:
+        metadatas, ids = _read_all(collection, total)
+    else:
+        # Very large collections (Quick Draw): bounded tail read, as before.
+        fetch_limit = min(total, max(int(limit), 1) * 4)
+        data = collection.get(limit=fetch_limit, offset=max(0, total - fetch_limit), include=["metadatas"])
+        metadatas = list(data.get("metadatas") or [])
+        ids = list(data.get("ids") or [])
+
+    return _finalize_draws(metadatas, ids, game_key, limit)

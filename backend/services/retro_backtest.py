@@ -127,7 +127,7 @@ def _session(draw: Draw) -> str:
 
 def _score_trial(game: str, rules, ticket_numbers: list[int], ticket_bonus: list[int],
                  target: Draw, *, model: str, weights: dict, contributions: dict,
-                 history_draws_used: int, run_id: str) -> dict:
+                 history_draws_used: int, run_id: str, target_index: int | None = None) -> dict:
     """Grade one retro pick with the live grader's scoring rules."""
     hits_set = sorted(set(ticket_numbers) & set(target.primary))
     hits = len(hits_set)
@@ -156,6 +156,10 @@ def _score_trial(game: str, rules, ticket_numbers: list[int], ticket_bonus: list
         "actual_draw_date": target.draw_date.isoformat() if target.draw_date else None,
         "actual_draw_session": _session(target) or None,
         "target_draw_id": target.draw_id,
+        # Position of the target in the draws list this run replayed. The
+        # paired champion/challenger gate joins on this, not on draw ids:
+        # ids can be missing or shared across sessions, the index cannot.
+        "target_index": target_index,
         "matched_numbers": hits_set,
         "hits": hits,
         "bonus_hit": bonus_hit,
@@ -189,6 +193,7 @@ def run_retro_backtest(
     include_tail: bool = False,
     persist: bool = True,
     run_id: str | None = None,
+    weights_override: dict | None = None,
 ) -> dict:
     """Replay history walk-forward and grade every pick against its next draw.
 
@@ -201,7 +206,11 @@ def run_retro_backtest(
 
     Weights are whatever the engine resolves from the weight store at run
     time and are never updated during the run: one run measures one
-    configuration, so credit belongs to that configuration alone.
+    configuration, so credit belongs to that configuration alone. Pass
+    ``weights_override`` to measure a different configuration (e.g. a
+    reweight candidate) on the same window without touching the store; it
+    is forwarded to ``engine.predict`` only when given, so engines that do
+    not accept it keep working.
     """
     key = str(game or "").strip().lower()
     rules = game_rules_from_config(key)
@@ -244,7 +253,10 @@ def run_retro_backtest(
         target = draws[i]
         history = draws[max(0, i - history_window):i]
         try:
-            ticket = engine.predict(key, history=history, use_nn=False)
+            predict_kwargs: dict = {"use_nn": False}
+            if weights_override is not None:
+                predict_kwargs["weights_override"] = weights_override
+            ticket = engine.predict(key, history=history, **predict_kwargs)
         except Exception as exc:
             skipped += 1
             logger.warning("retro trial skipped for %s at index %d: %s", key, i, exc)
@@ -263,6 +275,7 @@ def run_retro_backtest(
             contributions=getattr(ticket, "strategy_contributions", None) or {},
             history_draws_used=len(history),
             run_id=run_id,
+            target_index=i,
         ))
 
     if persist and rows:
@@ -282,6 +295,7 @@ def run_retro_backtest(
         "warmup": warmup,
         "stride": stride,
         "history_window": history_window,
+        "weights_override": dict(weights_override) if weights_override else None,
         "first_target_date": rows[0]["actual_draw_date"] if rows else None,
         "last_target_date": rows[-1]["actual_draw_date"] if rows else None,
     }

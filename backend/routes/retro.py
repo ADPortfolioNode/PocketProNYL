@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
 from services.retro_backtest import retro_report, run_retro_backtest
+from services.retro_promote import promote_from_retro
 from utils.validation import _require_game_key
 
 router = APIRouter()
@@ -78,5 +79,46 @@ async def retro_backtest_report(
         report = await asyncio.to_thread(
             retro_report, game_key, current_weights=_current_weights(game_key))
         return {"status": "success", **report}
+    except Exception as exc:
+        return {"status": "error", "game": game_key, "message": str(exc)}
+
+
+class RetroPromoteRequest(BaseModel):
+    game: str
+    max_trials: int = 300
+    stride: int = 1
+    warmup: int = 50
+    history_window: int = 500
+    tail_reserve: int | None = None
+    dry_run: bool = False
+
+
+@router.post("/api/retro_backtest/promote")
+async def retro_backtest_promote(request: RetroPromoteRequest):
+    """Champion-gated retro promotion.
+
+    Replays the tuning window with the live weights, takes the advisory
+    reweight, replays the same window with the candidate, and promotes the
+    candidate to the live mix only if it beats the champion on the tuning
+    window AND on the untouched tail reserve. Simulated evidence only; the
+    live suggestion ledger is never touched. ``dry_run`` runs both gates
+    and reports without writing weights.
+    """
+    try:
+        game_key = _require_game_key(request.game)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    try:
+        result = await asyncio.to_thread(
+            promote_from_retro,
+            game_key,
+            max_trials=request.max_trials,
+            stride=request.stride,
+            warmup=request.warmup,
+            history_window=request.history_window,
+            tail_reserve=request.tail_reserve,
+            dry_run=request.dry_run,
+        )
+        return {"status": "success", **result}
     except Exception as exc:
         return {"status": "error", "game": game_key, "message": str(exc)}
