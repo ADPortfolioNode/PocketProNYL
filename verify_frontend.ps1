@@ -82,7 +82,7 @@ Test-FrontendEndpoint "[6] Frontend HTML" "$frontendBase" {
 }
 
 Write-Host "`n[7] Data volume writable..." -ForegroundColor Yellow
-docker exec pocketpro_nyl_backend sh -c "touch /data/experiments/permission_test.tmp && rm /data/experiments/permission_test.tmp" 2>$null | Out-Null
+docker exec pocketpro_nygames_backend sh -c "touch /data/experiments/permission_test.tmp && rm /data/experiments/permission_test.tmp" 2>$null | Out-Null
 if ($LASTEXITCODE -eq 0) {
     Write-Host "    [OK] /data/experiments is writable" -ForegroundColor Green
 } else {
