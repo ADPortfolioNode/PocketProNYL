@@ -137,14 +137,17 @@ async def suggestion_ledger_entries(
 
 
 def _graded_for_reweight(game_key: str):
-    """Grade every served suggestion for a game (live draws + verified fallback)."""
-    from services.suggestion_grader import grade_entries
+    """Reweight evidence from the canonical ground-truth table.
 
-    entries = sorted(suggestion_ledger.read_suggestions(game_key),
-                     key=lambda e: float(e.get("served_at_epoch") or 0))
-    reported = suggestion_ledger.read_feedback(game_key)
-    graded, _info = grade_entries(game_key, entries, reported=reported)
-    return graded
+    Ledger rows only: the ledger is the unbiased archive, and strategy
+    credit must not learn from the top-accuracy-kept experiment file.
+    Same table the report reads — no separate grading path.
+    """
+    from services.ground_truth_table import canonical_game_rows, table_row_to_graded
+
+    canonical = canonical_game_rows(game_key)
+    return [table_row_to_graded(row) for row in canonical["rows"]
+            if row.get("source_type") == "ledger"]
 
 
 @router.get("/api/reweight_proposal")

@@ -32,7 +32,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from services.accuracy_report import pooled_stats
-from services.suggestion_grader import grade_entries
+from services.ground_truth_table import canonical_game_rows, table_row_to_graded
 from services.suggestion_ledger import _numbers_from_result, model_version, suggestion_ledger
 from utils.timestamps import normalize_experiment_record
 
@@ -141,7 +141,19 @@ def build_experiment_accuracy(game: str, last: int = 3, *, store=None,
                               draws=None, loader=None) -> dict[str, Any]:
     """Grade a game's experiment suggestions against ground-truth draws."""
     entries = read_prediction_experiments(game, store=store)
-    graded, info = grade_entries(game, entries, draws=draws, loader=loader)
+    # Experiment accuracy reads the canonical ground-truth table too:
+    # experiment rows (including picks also in the ledger) graded once
+    # against the next real draw, same rows the report uses.
+    canonical = canonical_game_rows(
+        game,
+        draws=draws,
+        experiment_entries=entries,
+        loader=loader,
+    )
+    graded = [table_row_to_graded(row) for row in canonical["rows"]
+              if row.get("source_type") == "experiment"
+              or row.get("also_recorded_as_experiment")]
+    info = canonical["info"]
     last = max(1, min(int(last or 3), 50))
     recent = list(reversed(graded[-last:]))
     real_recent = pooled_stats(recent, game)

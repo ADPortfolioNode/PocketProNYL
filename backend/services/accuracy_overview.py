@@ -22,8 +22,7 @@ from typing import Any
 from config import GAME_CONFIGS
 from services.accuracy_report import _unique_tickets, pooled_stats
 from services.graded_reweight import MIN_GRADED, propose_reweight
-from services.suggestion_grader import grade_entries
-from services.suggestion_ledger import suggestion_ledger
+from services.ground_truth_table import canonical_game_rows, table_row_to_graded
 
 EXCLUDED_GAMES = {"quickdraw"}
 
@@ -52,13 +51,19 @@ def _breakdown(items: list[dict], key: str) -> dict[str, dict]:
 
 def _game_overview(game: str, *, entries=None, draws=None, weights=None,
                    experiment_total=None) -> dict[str, Any]:
-    entries = suggestion_ledger.read_suggestions(game) if entries is None else entries
-    entries = sorted(entries, key=lambda e: float(e.get("served_at_epoch") or 0))
-    try:
-        reported = suggestion_ledger.read_feedback(game)
-    except Exception:
-        reported = []
-    graded, _info = grade_entries(game, entries, draws=draws, reported=reported)
+    # Overview verdicts read the canonical ground-truth table, filtered
+    # to ledger rows: the ledger is the unbiased archive, while
+    # experiment rows (kept by top accuracy in the live file) stay
+    # diagnostic. Same table, honest subset.
+    canonical = canonical_game_rows(
+        game,
+        ledger_entries=entries,
+        draws=draws,
+    )
+    ledger_rows = [row for row in canonical["rows"]
+                   if row.get("source_type") == "ledger"]
+    graded = [table_row_to_graded(row) for row in ledger_rows]
+    entries = ledger_rows
     pooled = pooled_stats(graded, game)
     unique = _unique_tickets([g for g in graded if g.get("status") == "graded"])
     # Pooled stats already dedupe; reuse its graded count for the verdict.
@@ -76,12 +81,7 @@ def _game_overview(game: str, *, entries=None, draws=None, weights=None,
         proposal = {"verdict": "error", "reasons": [str(exc)],
                     "n_graded_unique": n_unique, "candidate_weights": None}
     if experiment_total is None:
-        try:
-            from services.experiment_accuracy import read_prediction_experiments
-
-            experiment_total = len(read_prediction_experiments(game))
-        except Exception:
-            experiment_total = None
+        experiment_total = canonical["experiments_size"]
     return {
         "game": game,
         "ledger_entries": len(entries),

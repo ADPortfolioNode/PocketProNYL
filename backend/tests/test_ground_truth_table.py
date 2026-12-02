@@ -16,6 +16,8 @@ if str(BACKEND) not in sys.path:
 
 from config import GAME_CONFIGS  # noqa: E402
 from prediction.core.types import Draw  # noqa: E402
+from services.accuracy_history import build_accuracy_history  # noqa: E402
+from services.accuracy_report import build_accuracy_report  # noqa: E402
 from services.ground_truth_table import COLUMNS, build_ground_truth_table  # noqa: E402
 
 
@@ -180,3 +182,54 @@ def test_all_games_table_excludes_quickdraw_with_a_reason():
     assert result["rows"] == []
     assert result["summary"]["excluded_games"]["quickdraw"].startswith("Draws every 4 minutes")
     assert result["summary"]["by_game"]["take5"]["rows"] == 0
+
+
+def test_existing_accuracy_consumers_derive_from_the_table():
+    """Report and history must agree with the canonical table rows."""
+    ledger_entries = [_ledger_entry("2026-10-21T15:00:00-04:00", [1, 2, 3, 4, 5])]
+    experiment_entries = [
+        # Same served pick as the ledger row (same minute + numbers):
+        # one table row, flagged as also an experiment.
+        _exp_entry("2026-10-21T15:00:20-04:00", [1, 2, 3, 4, 5]),
+        _exp_entry("2026-10-22T15:00:00-04:00", [6, 7, 8, 9, 10]),
+    ]
+    table = _build(
+        game="take5",
+        ledgers={"take5": _StubLedger(ledger_entries)},
+        draws={"take5": T5_DRAWS},
+        experiments={"take5": experiment_entries},
+    )
+    assert len(table["rows"]) == 2
+    flagged = [r for r in table["rows"] if r["also_recorded_as_experiment"]]
+    assert len(flagged) == 1
+    assert flagged[0]["source_type"] == "ledger"
+
+    report = build_accuracy_report(
+        "take5", last=3,
+        ledger=_StubLedger(ledger_entries),
+        draws=T5_DRAWS,
+        include_backtest=False,
+        experiment_entries=experiment_entries,
+    )
+    assert report["ground_truth_rows"] == 2
+    assert report["pooled_all_time"]["graded"] == table["summary"]["real_graded_unique_tickets"]
+    assert report["pooled_all_time"]["total_hits"] == sum(
+        r["hits"] for r in table["rows"] if r["ground_truth_status"] == "graded")
+    # The existing panel payload shape is preserved (no new UI).
+    recent = report["suggestions"][0]
+    assert recent["status"] == "graded"
+    assert recent["numbers"] == [6, 7, 8, 9, 10]
+    assert recent["expected_draw_date"] == "2026-10-22"
+
+    history = build_accuracy_history(
+        "take5", "monthly",
+        entries=ledger_entries,
+        experiment_entries=experiment_entries,
+        draws=T5_DRAWS,
+    )
+    assert history["ledger"][0]["n"] == 1
+    assert history["ledger"][0]["mean_hits"] == 3.0
+    # Experiment series includes the flagged duplicate pick plus the
+    # experiment-only pick — from the same table, graded once.
+    assert history["experiments"][0]["n"] == 2
+    assert history["experiments"][0]["mean_hits"] == 3.0
