@@ -1321,6 +1321,14 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
     [selectedTrainGame, trainDataByGame],
   );
 
+  // The live charts follow the game actually training: during Train All
+  // that is the telemetry job's game, not the (disabled) select's game.
+  const chartTrainGame = (
+    trainStatus === 'in progress'
+    && trainTelemetry?.game
+    && trainTelemetry.game !== 'all games'
+  ) ? trainTelemetry.game : selectedTrainGame;
+
   const gamesWithUntrainedData = useMemo(
     () => games.filter((game) => gameNeedsTraining(trainDataByGame[game])),
     [games, trainDataByGame],
@@ -2117,8 +2125,8 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
                 </div>
               </div>
             )}
-            <WorkflowChart flow="train" game={selectedTrainGame} active={trainStatus === 'in progress'} refreshMs={15000} title="Live training · matplotlib" testId="workflow-chart-train" />
-            <TrainingChart game={selectedTrainGame} active={trainStatus === 'in progress'} refreshMs={15000} title="Training overfit check · matplotlib" testId="training-chart-train" />
+            <WorkflowChart flow="train" game={chartTrainGame} active={trainStatus === 'in progress'} refreshMs={15000} title="Live training · matplotlib" testId="workflow-chart-train" />
+            <TrainingChart game={chartTrainGame} active={trainStatus === 'in progress'} refreshMs={15000} title="Training overfit check · matplotlib" testId="training-chart-train" />
             <div className="d-flex flex-wrap gap-2">
             <button 
               className="btn btn-success" 

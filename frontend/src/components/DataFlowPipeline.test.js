@@ -19,6 +19,20 @@ import { classifyRequest, beginStages, getFlowActivity, __resetFlowActivity } fr
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
+// WorkflowChart preloads each frame and swaps it in on load; jsdom never
+// loads images, so stand in a synchronous Image that always loads.
+class MockImage {
+  set src(value) {
+    this._src = value;
+    this.onload?.();
+  }
+
+  get src() {
+    return this._src;
+  }
+}
+global.Image = MockImage;
+
 describe('flowActivity.classifyRequest', () => {
   it('maps API calls to pipeline stages', () => {
     expect(classifyRequest('/api/ingest', 'post')).toEqual(['ingest']);
