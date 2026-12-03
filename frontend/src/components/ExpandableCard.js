@@ -1,7 +1,18 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 
 /**
- * ExpandableCard — click or auto-focus to maximize full width in the dashboard grid.
+ * ExpandableCard — one card maximized at a time in the dashboard grid.
+ *
+ * Only the focused card shows its body; every other card collapses to
+ * its header (title, status badge, toggle) so the active workflow is
+ * the one thing on screen at full size. The body stays mounted while
+ * minimized (hidden, not unmounted) so panels keep their state and
+ * polling — e.g. ingestion progress still completes while its card
+ * is collapsed.
+ *
+ * When a card's workflow becomes active it maximizes itself once, on
+ * the rising edge of `isActive`. Collapsing it by hand during the run
+ * is respected until the workflow next becomes active.
  */
 function formatMetadataValue(value) {
   if (value === 0) return '0';
@@ -23,12 +34,14 @@ export default function ExpandableCard({
   neonBorder = false,
 }) {
   const expanded = Boolean(cardKey) && focusedCard === cardKey;
+  const wasActiveRef = useRef(false);
 
   useEffect(() => {
-    if (!isActive || !cardKey || expanded) {
-      return;
+    const becameActive = isActive && !wasActiveRef.current;
+    wasActiveRef.current = isActive;
+    if (becameActive && cardKey && !expanded) {
+      onToggle?.(true);
     }
-    onToggle?.(true);
   }, [isActive, cardKey, expanded, onToggle]);
 
   const handleToggle = () => {
@@ -93,7 +106,7 @@ export default function ExpandableCard({
         </div>
       </div>
 
-      <div className="card-body expandable-card-body">
+      <div className="card-body expandable-card-body" hidden={isMinimized}>
           {expanded && Object.keys(metadata).length > 0 && (
             <div className="expandable-metadata mb-3">
               <h6 className="mb-2">Metadata</h6>

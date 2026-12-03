@@ -89,4 +89,20 @@ describe('<WorkflowChart />', () => {
     expect(el.querySelector('[data-testid="workflow-chart-pipeline"]')).toBeNull();
     act(() => root.unmount());
   });
+
+  it('retries on the next refresh tick after an image failure', () => {
+    const { el, root } = renderChart({ active: true, testId: 'workflow-chart-pipeline' });
+    const img = el.querySelector('img');
+    act(() => {
+      img.dispatchEvent(new Event('error'));
+    });
+    expect(el.querySelector('[data-testid="workflow-chart-pipeline"]')).toBeNull();
+    act(() => {
+      jest.advanceTimersByTime(2000);
+    });
+    const retried = el.querySelector('img');
+    expect(retried).not.toBeNull();
+    expect(el.querySelector('[data-testid="workflow-chart-pipeline"]')).not.toBeNull();
+    act(() => root.unmount());
+  });
 });

@@ -10,12 +10,14 @@ import './WorkflowChart.css';
  * is running (`active`) and at `refreshMs` when idle, so the picture
  * tracks the real state. `signal` is an optional value (e.g. rows
  * fetched) that forces an immediate refresh when it changes, for flows
- * driven by a stream rather than a timer. On any image error the chart
- * hides itself instead of breaking the panel around it.
+ * driven by a stream rather than a timer. An image error hides the
+ * chart for that refresh tick only — the next tick retries, so one
+ * transient failure (e.g. the backend still starting) cannot blank
+ * the chart for the rest of the session.
  */
 export default function WorkflowChart({ flow, game, refreshMs = 15000, active = false, signal, title, testId }) {
   const [tick, setTick] = useState(0);
-  const [failed, setFailed] = useState(false);
+  const [failedTick, setFailedTick] = useState(-1);
 
   useEffect(() => {
     const id = setInterval(() => setTick((t) => t + 1), active ? 2000 : refreshMs);
@@ -28,7 +30,7 @@ export default function WorkflowChart({ flow, game, refreshMs = 15000, active = 
     setTick((t) => t + 1);
   }, [signal]);
 
-  if (failed) return null;
+  if (failedTick === tick) return null;
 
   const params = new URLSearchParams({ flow, t: String(tick) });
   if (game) params.set('game', game);
@@ -44,7 +46,7 @@ export default function WorkflowChart({ flow, game, refreshMs = 15000, active = 
         </span>
       </figcaption>
       <span className="workflow-chart__sweep" aria-hidden="true" />
-      <img src={src} alt={`Live ${flow} workflow steps chart`} onError={() => setFailed(true)} />
+      <img src={src} alt={`Live ${flow} workflow steps chart`} onError={() => setFailedTick(tick)} />
     </figure>
   );
 }
