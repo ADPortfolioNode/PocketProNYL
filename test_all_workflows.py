@@ -193,8 +193,31 @@ def test_train(game_key: str):
         timeout=TRAIN_TIMEOUT,
     )
     status = str(data.get("status", "")).lower()
-    
-    if code == 200 and status in ("completed", "success"):
+
+    # /api/train is asynchronous: it starts a background job and returns
+    # "started" immediately. Poll /api/train_status until the job reaches a
+    # terminal state (transient poll failures keep polling), then grade the
+    # final job payload. Waiting here also keeps training from overlapping
+    # the predict step and the next game's training.
+    if code == 200 and status in ("started", "running", "already_running", "queued"):
+        deadline = time.time() + TRAIN_TIMEOUT
+        while time.time() < deadline:
+            time.sleep(5)
+            poll_code, poll_data = safe_request(
+                "GET", f"/api/train_status?game={game_key}", timeout=20
+            )
+            if poll_code != 200:
+                continue
+            poll_status = str(poll_data.get("status", "")).lower()
+            if poll_status in ("completed", "success", "ok", "error", "failed"):
+                code, data = poll_code, poll_data
+                status = poll_status
+                break
+        else:
+            record(f"8. Train Model ({game_key})", "WARN", "client timeout — training may still be running on server")
+            return
+
+    if code == 200 and status in ("completed", "success", "ok"):
         acc = get_accuracy_from_payload(data)
         if acc is not None and acc > 0:
             record(f"8. Train Model ({game_key})", "PASS", f"accuracy={acc:.4f}")
