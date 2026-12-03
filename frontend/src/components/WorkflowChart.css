@@ -74,6 +74,18 @@
   border-radius: 10px;
 }
 
+/* Shown only until the first frame loads (or while it retries): the
+   chart area is never an empty blank. */
+.workflow-chart__placeholder {
+  display: grid;
+  place-items: center;
+  min-height: 11rem;
+  border: 1px dashed rgba(138, 160, 200, 0.35);
+  border-radius: 10px;
+  color: #8aa0c8;
+  font-size: 0.8rem;
+}
+
 @keyframes wc-ping {
   0% { box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.6); }
   100% { box-shadow: 0 0 0 8px rgba(34, 211, 238, 0); }

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import getApiBase from '../utils/apiBase';
+import useLiveChartImage from './useLiveChartImage';
 import './WorkflowChart.css';
 
 /**
@@ -10,14 +11,13 @@ import './WorkflowChart.css';
  * is running (`active`) and at `refreshMs` when idle, so the picture
  * tracks the real state. `signal` is an optional value (e.g. rows
  * fetched) that forces an immediate refresh when it changes, for flows
- * driven by a stream rather than a timer. An image error hides the
- * chart for that refresh tick only — the next tick retries, so one
- * transient failure (e.g. the backend still starting) cannot blank
- * the chart for the rest of the session.
+ * driven by a stream rather than a timer. Each new frame is preloaded
+ * and swapped in only once it loads; the last good frame stays on
+ * screen through a slow or failed refresh, so the chart never blanks
+ * while a workflow is running.
  */
 export default function WorkflowChart({ flow, game, refreshMs = 15000, active = false, signal, title, testId }) {
   const [tick, setTick] = useState(0);
-  const [failedTick, setFailedTick] = useState(-1);
 
   useEffect(() => {
     const id = setInterval(() => setTick((t) => t + 1), active ? 2000 : refreshMs);
@@ -30,11 +30,10 @@ export default function WorkflowChart({ flow, game, refreshMs = 15000, active = 
     setTick((t) => t + 1);
   }, [signal]);
 
-  if (failedTick === tick) return null;
-
   const params = new URLSearchParams({ flow, t: String(tick) });
   if (game) params.set('game', game);
-  const src = `${getApiBase()}/api/workflow_chart?${params.toString()}`;
+  const candidateSrc = `${getApiBase()}/api/workflow_chart?${params.toString()}`;
+  const { displayedSrc, failed } = useLiveChartImage(candidateSrc);
 
   return (
     <figure className={`workflow-chart${active ? ' is-live' : ''}`} data-testid={testId || `workflow-chart-${flow}`}>
@@ -46,7 +45,13 @@ export default function WorkflowChart({ flow, game, refreshMs = 15000, active = 
         </span>
       </figcaption>
       <span className="workflow-chart__sweep" aria-hidden="true" />
-      <img src={src} alt={`Live ${flow} workflow steps chart`} onError={() => setFailedTick(tick)} />
+      {displayedSrc ? (
+        <img src={displayedSrc} alt={`Live ${flow} workflow steps chart`} />
+      ) : (
+        <div className="workflow-chart__placeholder" role="status">
+          {failed ? 'Chart image retrying…' : 'Loading live chart…'}
+        </div>
+      )}
     </figure>
   );
 }

@@ -6,6 +6,25 @@ import WorkflowChart from './WorkflowChart';
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
+// The chart preloads each frame and swaps it in on load; jsdom never
+// loads images, so stand in a synchronous Image that honors MockImage.fail.
+class MockImage {
+  set src(value) {
+    this._src = value;
+    if (MockImage.fail) {
+      this.onerror?.();
+    } else {
+      this.onload?.();
+    }
+  }
+
+  get src() {
+    return this._src;
+  }
+}
+MockImage.fail = false;
+global.Image = MockImage;
+
 function renderChart(props) {
   const el = document.createElement('div');
   document.body.appendChild(el);
@@ -26,6 +45,7 @@ function tickParam(el) {
 describe('<WorkflowChart />', () => {
   beforeEach(() => {
     jest.useFakeTimers();
+    MockImage.fail = false;
   });
 
   afterEach(() => {
@@ -79,30 +99,39 @@ describe('<WorkflowChart />', () => {
     act(() => root.unmount());
   });
 
-  it('hides itself instead of breaking the panel when the image fails', () => {
+  it('keeps a visible placeholder instead of blanking when the image fails', () => {
+    MockImage.fail = true;
     const { el, root } = renderChart({ active: false });
-    const img = el.querySelector('img');
-    expect(img).not.toBeNull();
-    act(() => {
-      img.dispatchEvent(new Event('error'));
-    });
-    expect(el.querySelector('[data-testid="workflow-chart-pipeline"]')).toBeNull();
+    expect(el.querySelector('[data-testid="workflow-chart-pipeline"]')).not.toBeNull();
+    expect(el.querySelector('img')).toBeNull();
+    expect(el.textContent).toContain('retrying');
     act(() => root.unmount());
   });
 
   it('retries on the next refresh tick after an image failure', () => {
+    MockImage.fail = true;
     const { el, root } = renderChart({ active: true, testId: 'workflow-chart-pipeline' });
-    const img = el.querySelector('img');
-    act(() => {
-      img.dispatchEvent(new Event('error'));
-    });
-    expect(el.querySelector('[data-testid="workflow-chart-pipeline"]')).toBeNull();
+    expect(el.querySelector('img')).toBeNull();
+    MockImage.fail = false;
     act(() => {
       jest.advanceTimersByTime(2000);
     });
     const retried = el.querySelector('img');
     expect(retried).not.toBeNull();
     expect(el.querySelector('[data-testid="workflow-chart-pipeline"]')).not.toBeNull();
+    act(() => root.unmount());
+  });
+
+  it('keeps the last good frame when a later refresh fails', () => {
+    const { el, root } = renderChart({ active: true, testId: 'workflow-chart-pipeline' });
+    const firstSrc = el.querySelector('img').getAttribute('src');
+    MockImage.fail = true;
+    act(() => {
+      jest.advanceTimersByTime(2000);
+    });
+    const img = el.querySelector('img');
+    expect(img).not.toBeNull();
+    expect(img.getAttribute('src')).toBe(firstSrc);
     act(() => root.unmount());
   });
 });
