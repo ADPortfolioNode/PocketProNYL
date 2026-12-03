@@ -68,6 +68,27 @@ def test_live_rounds_render_a_chart_not_the_idle_placeholder():
     assert live != idle
 
 
+def test_round_changes_render_in_the_combined_chart():
+    with_deltas = render_training_chart(
+        with_live_training_metrics(FINAL_STATUS, LIVE_JOB, "take5"), game="take5"
+    )
+    no_delta_job = {
+        **LIVE_JOB,
+        "training_metrics": {
+            **LIVE_JOB["training_metrics"],
+            "round_metrics": [
+                {"round": 1, "accuracy_percent": 11.0, "held_accuracy_percent": 11.0},
+                {"round": 2, "accuracy_percent": 11.0, "held_accuracy_percent": 11.0},
+            ],
+        },
+    }
+    flat = render_training_chart(
+        with_live_training_metrics(FINAL_STATUS, no_delta_job, "take5"), game="take5"
+    )
+    assert with_deltas.startswith(PNG_MAGIC)
+    assert with_deltas != flat
+
+
 def test_first_round_still_evaluating_renders_live_progress():
     job = {
         "status": "running",

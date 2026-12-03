@@ -146,6 +146,25 @@ def render_training_chart(status: dict[str, Any], game: str | None = None) -> by
     target = _as_float(metrics.get("target_accuracy_percent"))
     live_visible = live_running and (evaluated > 0 or bool(xs))
 
+    # Per-round change: what each round did to the kept score. Bar color
+    # carries it in the combined graphic — green improved, red slipped.
+    delta_by_round: dict[float, tuple[float | None, bool, bool]] = {}
+    previous_held: float | None = None
+    for item in rounds:
+        round_no = _as_float(item.get("round"))
+        held_value = _as_float(item.get("held_accuracy_percent") or item.get("accuracy_percent"))
+        delta = _as_float(item.get("delta_percent"))
+        if delta is None and held_value is not None and previous_held is not None:
+            delta = held_value - previous_held
+        if round_no is not None:
+            delta_by_round[round_no] = (
+                delta,
+                bool(item.get("improved")) or (delta is not None and delta > 0),
+                bool(item.get("regressed")) or (delta is not None and delta < 0),
+            )
+        if held_value is not None:
+            previous_held = held_value
+
     with _RENDER_LOCK:
         figure, (axis, footer) = plt.subplots(
             2,
@@ -161,18 +180,45 @@ def render_training_chart(status: dict[str, Any], game: str | None = None) -> by
                 spine.set_color(_GRID)
 
         if xs or holdout is not None:
+            if xs:
+                # One combined graphic: a bar per round up to the score kept,
+                # colored by what that round changed, with the trend line
+                # joining the bar tops. Waypoints name start / best / now.
+                bar_colors = []
+                for round_no in xs:
+                    _delta, improved, regressed = delta_by_round.get(round_no, (None, False, False))
+                    bar_colors.append(_GREEN if improved else _RED if regressed else _GOLD)
+                axis.bar(xs, held, color=bar_colors, width=0.55, alpha=0.75, zorder=2)
+                axis.plot(
+                    xs, held, color=_GOLD, linewidth=2.4, marker="o", markersize=5,
+                    label="Score kept — line joins the bar tops", zorder=4,
+                )
+                for round_no, held_value in zip(xs, held):
+                    delta, _improved, _regressed = delta_by_round.get(round_no, (None, False, False))
+                    if delta is not None and abs(delta) >= 0.05:
+                        axis.annotate(
+                            f"{delta:+.1f}", (round_no, held_value),
+                            textcoords="offset points", xytext=(0, 7),
+                            ha="center", color=_INK, fontsize=7,
+                        )
+                best_index = held.index(max(held))
+                waypoints = [(xs[0], held[0], "start")]
+                if best_index not in (0, len(xs) - 1):
+                    waypoints.append((xs[best_index], held[best_index], "best so far"))
+                if len(xs) > 1:
+                    waypoints.append((xs[-1], held[-1], "now"))
+                for wx, wy, label in waypoints:
+                    axis.annotate(
+                        label, (wx, wy), textcoords="offset points", xytext=(0, 16),
+                        ha="center", color=_MUTED, fontsize=7,
+                    )
             if xs and per_round:
-                axis.plot(xs, per_round, color=_COPPER, linewidth=0.9, alpha=0.35, label="Per-round (online)")
+                axis.plot(xs, per_round, color=_COPPER, linewidth=0.9, alpha=0.35, label="This round alone")
             if rolling_points:
                 axis.plot(
                     [point[0] for point in rolling_points],
                     [point[1] for point in rolling_points],
-                    color=_BLUE, linewidth=1.15, alpha=0.55, label="Rolling accuracy",
-                )
-            if xs:
-                axis.plot(
-                    xs, held, color=_GOLD, linewidth=2.2, marker="o", markersize=4.5,
-                    label="Held accuracy after each round",
+                    color=_BLUE, linewidth=1.15, alpha=0.55, label="Recent average",
                 )
             if target is not None:
                 axis.axhline(target, color=_GREEN, linestyle="--", linewidth=1.0, label=f"Target {target:.1f}%")
@@ -182,20 +228,20 @@ def render_training_chart(status: dict[str, Any], game: str | None = None) -> by
                     label=f"Best round {best_round:.1f}%",
                 )
             if holdout is not None:
-                axis.axhline(holdout, color=_BLUE, linewidth=1.4, label=f"Holdout {holdout:.1f}%")
+                axis.axhline(holdout, color=_BLUE, linewidth=1.4, label=f"Final check {holdout:.1f}%")
                 axis.axhline(
                     holdout + boundary, color=_RED, linestyle="--", linewidth=1.0,
-                    label=f"Overfit boundary {holdout + boundary:.1f}% (holdout + {boundary:.1f} pp)",
+                    label=f"Too-good line {holdout + boundary:.1f}%",
                 )
             if kept is not None:
                 axis.axhline(
                     kept, color=_GREEN, linestyle="--", linewidth=1.2,
-                    label=f"Kept validation {kept:.1f}%",
+                    label=f"Score kept {kept:.1f}%",
                 )
             if validation is not None:
                 axis.axhline(
                     validation, color=_COPPER, linestyle=":", linewidth=1.1, alpha=0.9,
-                    label=f"Best validation round {validation:.1f}% (optimistic)",
+                    label=f"Best round {validation:.1f}% (optimistic)",
                 )
             if kept is not None and holdout is not None and xs:
                 axis.fill_between(
@@ -265,11 +311,13 @@ def render_training_chart(status: dict[str, Any], game: str | None = None) -> by
                 ha="center", va="center", transform=axis.transAxes,
             )
 
-        axis.set_ylabel("Accuracy %", color=_MUTED, fontsize=8)
+        axis.set_ylabel("Score kept %", color=_MUTED, fontsize=8)
+        if xs:
+            axis.set_xlabel("Training round — green bar improved, red bar slipped", color=_MUTED, fontsize=7)
         axis.tick_params(colors=_MUTED, labelsize=7)
         axis.grid(True, color=_GRID, linewidth=0.6, alpha=0.7)
         axis.set_axisbelow(True)
-        title_bits = [active_game.upper(), "TRAINING OVERFIT CHECK"]
+        title_bits = [active_game.upper(), "TRAINING PROGRESS"]
         if live_running:
             title_bits.append("LIVE")
         if gap is not None:
