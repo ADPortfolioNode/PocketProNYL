@@ -32,6 +32,11 @@
   grid-column: 1 / -1;
 }
 
+/* Only the maximized card shows its body; minimized cards are header-only. */
+.expandable-card.is-minimized .expandable-card-body {
+  display: none;
+}
+
 @media (max-width: 767.98px) {
   .focus-cards-row {
     grid-template-columns: 1fr;
