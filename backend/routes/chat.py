@@ -63,9 +63,14 @@ def training_chart(game: Optional[str] = None):
     words. The training panel fetches this next to the workflow chart.
     """
     from services.game_tuner import game_tuner
-    from services.training_chart import render_training_chart
+    from services.training_chart import render_training_chart, with_live_training_metrics
+    from state.train_jobs import get_job
 
-    image = BytesIO(render_training_chart(game_tuner.status(), game=game))
+    game_key = str(game or "").strip().lower() or None
+    status = with_live_training_metrics(
+        game_tuner.status(), get_job(game_key) if game_key else {}, game_key
+    )
+    image = BytesIO(render_training_chart(status, game=game))
     return StreamingResponse(image, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
