@@ -87,7 +87,7 @@ echo.
 echo ============================================================
 echo   PocketProNYGames is running. Your browser should open automatically.
 echo   If not, open:  http://127.0.0.1:3000
-echo   To stop:      StopPocketProNYL.bat
+echo   To stop:      StopPocketProNYGames.bat
 echo ============================================================
 echo.
 pause

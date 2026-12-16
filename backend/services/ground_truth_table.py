@@ -1,6 +1,6 @@
 """One canonical cross-reference table for suggestions vs real draws.
 
-PocketProNYL keeps suggestion evidence in more than one place: the
+PocketProNYGames keeps suggestion evidence in more than one place: the
 append-only served-suggestion ledger, prediction experiments, and the
 simulated retro-test store. This module flattens those sources into a
 single table with one schema, so every row answers the same questions:

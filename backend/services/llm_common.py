@@ -1,4 +1,4 @@
-"""Shared helpers for the PocketProNYL language-model provider chain.
+"""Shared helpers for the PocketProNYGames language-model provider chain.
 
 Ported from the funkStudio LLM chain (PRs #16-#20), adapted to NYL:
 

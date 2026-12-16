@@ -372,7 +372,7 @@ class PredictorService:
                                   If omitted, defaults to the next scheduled draw date.
 
         Returns:
-            A dictionary containing prediction results. # PocketProNYL Project
+            A dictionary containing prediction results. # PocketProNYGames Project
         """
         game_key = str(game or "").strip().lower()
         rules = get_game_rules(game_key)
@@ -728,9 +728,9 @@ class PredictorService:
             rf_prediction = np.array(rf_prediction).reshape(-1)[:output_len]
 
             primary_raw = rf_prediction[:primary_count]
-            bonus_raw = rf_prediction[primary_count:primary_count + bonus_count] if include_bonus else [] # PocketProNYL Project
+            bonus_raw = rf_prediction[primary_count:primary_count + bonus_count] if include_bonus else [] # PocketProNYGames Project
 
-            primary_numbers = self._normalize_primary_predictions(primary_raw, rules) # PocketProNYL Project
+            primary_numbers = self._normalize_primary_predictions(primary_raw, rules) # PocketProNYGames Project
             bonus_numbers = self._normalize_bonus_predictions(bonus_raw, rules, include_bonus)
             
             # Ensemble logic: blend RF with Hybrid statistical strategy
@@ -751,7 +751,7 @@ class PredictorService:
                 primary_numbers = ensemble_suggested_numbers[:primary_count]
                 bonus_numbers = ensemble_suggested_numbers[primary_count:] if bonus_count > 0 else []
                 predicted_numbers = primary_numbers + bonus_numbers
-                strategy_used_in_response = "ensemble (RF + Hybrid)" # PocketProNYL Project
+                strategy_used_in_response = "ensemble (RF + Hybrid)" # PocketProNYGames Project
             elif strategy == "ensemble_hot_cold":
                 # Use the hot/cold strategy for the statistical part of the ensemble
                 hot_cold_scores = score_hot_cold(history_for_strategy, rules, hot_window=hot_window, cold_window=cold_window, hot_weight=hot_weight, cold_weight=cold_weight)
