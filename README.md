@@ -10,8 +10,8 @@ Open the repo on GitHub → **Code → Codespaces → Create codespace on main**
 
 1. Install Docker Desktop and wait until it is running.
 2. Open the `PocketProNYL` folder.
-3. Double-click **`StartPocketProNYL.bat`**
-4. Double-click **`StopPocketProNYL.bat`** when finished (data volumes are kept).
+3. Double-click **`StartPocketProNYGames.bat`**
+4. Double-click **`StopPocketProNYGames.bat`** when finished (data volumes are kept).
 
 **App URL:** `http://127.0.0.1:3000`
 

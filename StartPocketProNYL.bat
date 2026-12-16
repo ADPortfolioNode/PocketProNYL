@@ -57,7 +57,7 @@ echo.
 echo ============================================================
 echo   PocketProNYGames is running.
 echo   Open:  http://127.0.0.1:3000
-echo   Stop:  StopPocketProNYL.bat
+echo   Stop:  StopPocketProNYGames.bat
 echo ============================================================
 echo.
 pause

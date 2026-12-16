@@ -36,7 +36,7 @@ const Header = ({ startupStatus }) => {
     <header id="top" className="magazine-header">
       <div className="magazine-header__inner">
         <a className="magazine-brand" href="/">
-          Pocket<span>Pro</span>:NYL
+          Pocket<span>Pro</span>:NYGames
         </a>
         <nav className="magazine-nav" aria-label="Primary">
           <NavLink to="/" end className={({ isActive }) => `magazine-nav-link${isActive ? ' is-active' : ''}`}>

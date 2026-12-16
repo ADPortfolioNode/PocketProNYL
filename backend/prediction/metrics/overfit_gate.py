@@ -1,4 +1,4 @@
-"""Overfit gate for PocketProNYL backtests.
+"""Overfit gate for PocketProNYGames backtests.
 
 Stdlib only, so it can be unit-tested without the full backend stack.
 

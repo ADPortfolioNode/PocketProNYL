@@ -1,4 +1,4 @@
-"""Provider-chain tests for the PocketProNYL LLM port (funkStudio PRs #16-#20).
+"""Provider-chain tests for the PocketProNYGames LLM port (funkStudio PRs #16-#20).
 
 All providers and servers here are fake; no real API key is used and no
 real provider is contacted. Run from the repo root or the backend dir,

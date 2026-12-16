@@ -1573,7 +1573,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
           <p className="magazine-badge">New York Lottery workspace</p>
           <h1>PocketProNYGames Concierge</h1>
           <p className="lead">
-            Ask about Take 5, Pick 3, Powerball, Mega Millions, and the rest of the NYL slate. RAG grounds answers in ingested draw history.
+            Ask about Take 5, Pick 3, Powerball, Mega Millions, and the rest of the NY Games slate. RAG grounds answers in ingested draw history.
           </p>
         </div>
         {conciergeCard}

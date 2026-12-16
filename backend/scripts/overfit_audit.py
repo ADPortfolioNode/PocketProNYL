@@ -1,4 +1,4 @@
-"""Per-game overfit audit for PocketProNYL.
+"""Per-game overfit audit for PocketProNYGames.
 
 Stdlib only. This script deliberately imports NOTHING from the backend
 (the old version imported PredictionAdapter, which pulls in
