@@ -195,8 +195,18 @@ body {
   align-items: stretch;
   margin-bottom: 22px;
 }
+/* Hero stacks full width by default: the first section card (Ask PocketPro)
+   is the front door. She can switch it to Half with its Card size control,
+   which brings back the side-by-side hero. Workflow cards below keep
+   2 columns, each adjustable Big/Half the same way. */
 @media (min-width: 992px) {
-  .hero-split { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 28px; }
+  .hero-split { grid-template-columns: 1fr; gap: 28px; }
+  .hero-split-chat-half { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+}
+.card-width-toggle { white-space: nowrap; }
+.expandable-card-header.is-expanded .card-width-toggle {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.75);
 }
 .hero-copy {
   background: var(--nyl-panel);
