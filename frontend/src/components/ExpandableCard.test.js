@@ -83,4 +83,17 @@ describe('<ExpandableCard />', () => {
     expect(onToggle).toHaveBeenCalledWith(true);
     act(() => root.unmount());
   });
+
+  it('card size control says Big or Half in plain words and switches', () => {
+    const onWidthChange = jest.fn();
+    const { el, root } = renderCard({ widthSize: 'big', onWidthChange });
+    const btn = el.querySelector('.card-width-toggle');
+    expect(btn).not.toBeNull();
+    expect(btn.textContent).toContain('Card size: Big');
+    act(() => {
+      btn.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(onWidthChange).toHaveBeenCalledWith('half');
+    act(() => root.unmount());
+  });
 });

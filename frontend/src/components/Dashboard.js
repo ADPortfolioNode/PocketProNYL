@@ -364,6 +364,25 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
   const [selectedExperimentReadyGame, setSelectedExperimentReadyGame] = useState('');
   const [selectedTrainingExperimentId, setSelectedTrainingExperimentId] = useState('');
   const [expandedCard, setExpandedCard] = useState('chat');
+  // Card widths she chooses herself: 'big' = full width, 'half' = half
+  // width. First card (Ask PocketPro) starts Big; choice is remembered.
+  const [cardWidths, setCardWidths] = useState(() => {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem('pocketpronygames-card-widths') || '{}');
+      return { chat: 'big', ...saved };
+    } catch (e) {
+      return { chat: 'big' };
+    }
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('pocketpronygames-card-widths', JSON.stringify(cardWidths));
+    } catch (e) { /* remembering is a nicety, never a blocker */ }
+  }, [cardWidths]);
+  const widthProps = (cardKey) => ({
+    widthSize: cardWidths[cardKey] === 'big' ? 'big' : 'half',
+    onWidthChange: (size) => setCardWidths((prev) => ({ ...prev, [cardKey]: size })),
+  });
   const [chatIsActive, setChatIsActive] = useState(false);
   // Ingest -> chat link: the latest completed ingest, so the Concierge
   // card can offer a prefilled question about it. This persists after
@@ -1507,7 +1526,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
   }, [API_BASE, selectedGame, selectedTuningGame]);
 
   const getFocusColClass = (cardKey) => (
-    `focus-cards-col${expandedCard === cardKey ? ' focus-cards-col-maximized' : ''}`
+    `focus-cards-col${expandedCard === cardKey || cardWidths[cardKey] === 'big' ? ' focus-cards-col-maximized' : ''}`
   );
 
   const renderCardErrorAlert = (title, message, className = 'mt-3 mb-0') => {
@@ -1527,6 +1546,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
             icon="chat"
             steps={['Type your question in plain words', 'Tap Send', 'Read the answer — it uses real past results']}
             cardKey="chat"
+            {...widthProps('chat')}
             focusedCard={expandedCard}
             neonBorder={true}
             isActive={chatIsActive}
@@ -1574,7 +1594,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
 
   return (
     <div className="magazine-desk">
-      <section className="hero-split">
+      <section className={`hero-split ${cardWidths.chat === 'big' ? 'hero-split-chat-big' : 'hero-split-chat-half'}`}>
         <div className="hero-copy">
           <p className="magazine-badge">New York Lottery workspace</p>
           <div className="hero-title-row">
@@ -1668,6 +1688,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
             icon="book"
             steps={['Pick a game', 'Tap Load game data', 'Wait for Done — then teach the app next']}
             cardKey="ingest"
+            {...widthProps('ingest')}
             focusedCard={expandedCard}
             neonBorder={true}
             isActive={effectiveIngestStatus === 'in progress'}
@@ -1786,6 +1807,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
             icon="chart"
             steps={['Pick a game with loaded results', 'Tap Teach the app', 'Wait for it to finish — then see number picks']}
             cardKey="train"
+            {...widthProps('train')}
             focusedCard={expandedCard}
             neonBorder={true}
             isActive={trainStatus === 'in progress'}
@@ -2182,6 +2204,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
             icon="sliders"
             steps={['Pick a game', 'Tap Adjust the picks', 'The app keeps the settings that did best']}
             cardKey="tuning"
+            {...widthProps('tuning')}
             focusedCard={expandedCard}
             neonBorder={true}
             metadata={{
@@ -2274,6 +2297,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
             icon="ticket"
             steps={['Pick a game', 'Tap to get picks', 'Picks are ideas — odds never change']}
             cardKey="predict"
+            {...widthProps('predict')}
             focusedCard={expandedCard}
             neonBorder={true}
             metadata={{
@@ -2297,6 +2321,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
             icon="check"
             steps={['Pick what to check', 'Tap the check button', 'See real wins, cost, and plain odds']}
             cardKey="roi"
+            {...widthProps('roi')}
             focusedCard={expandedCard}
             neonBorder={true}
             metadata={{ 'Note': 'Picks cannot change draw odds' }}
@@ -2315,6 +2340,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
             icon="list"
             steps={['Find your game', 'See how many past results are saved', 'Nothing to do here — this is for looking']}
             cardKey="games"
+            {...widthProps('games')}
             focusedCard={expandedCard}
             neonBorder={true}
             metadata={{
@@ -2337,6 +2363,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
             icon="folder"
             steps={['See where past results are stored', 'If a game is empty, load its results first', 'Nothing to change here']}
             cardKey="chroma"
+            {...widthProps('chroma')}
             focusedCard={expandedCard}
             neonBorder={true}
             metadata={{
@@ -2357,6 +2384,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
             icon="clipboard"
             steps={['Look at past teaching runs', 'Newer runs are at the top', 'Nothing to do here — this is the record']}
             cardKey="experiments"
+            {...widthProps('experiments')}
             focusedCard={expandedCard}
             neonBorder={true}
             metadata={{

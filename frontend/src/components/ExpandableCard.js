@@ -34,6 +34,8 @@ export default function ExpandableCard({
   cardKey = null,
   focusedCard = null,
   onToggle,
+  widthSize = null,
+  onWidthChange = null,
   className = '',
   neonBorder = false,
 }) {
@@ -101,6 +103,20 @@ export default function ExpandableCard({
             <span className="badge bg-warning text-dark">
               Working
             </span>
+          )}
+          {onWidthChange && (
+            <button
+              type="button"
+              className="btn btn-sm btn-outline-secondary card-width-toggle"
+              onClick={(e) => {
+                e.stopPropagation();
+                onWidthChange(widthSize === 'big' ? 'half' : 'big');
+              }}
+              aria-label={`Card size for ${title}: ${widthSize === 'big' ? 'Big' : 'Half'}. Tap to make it ${widthSize === 'big' ? 'half width' : 'full width'}`}
+              title="Make this card big or half width"
+            >
+              ⤢ Card size: {widthSize === 'big' ? 'Big' : 'Half'}
+            </button>
           )}
           <button
             type="button"
