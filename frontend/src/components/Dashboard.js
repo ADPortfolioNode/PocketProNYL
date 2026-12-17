@@ -16,6 +16,7 @@ import IngestionProgressPanel from './IngestionProgressPanel';
 import ExpandableCard from './ExpandableCard';
 import SimpleIcon from './SimpleIcon';
 import GuidedPath from './GuidedPath';
+import WorkingAnimation from './WorkingAnimation';
 import ProgressiveProgressBar from './ProgressiveProgressBar';
 import WorkflowChart from './WorkflowChart';
 import TrainingChart from './TrainingChart';
@@ -1576,7 +1577,10 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
       <section className="hero-split">
         <div className="hero-copy">
           <p className="magazine-badge">New York Lottery workspace</p>
-          <h1>PocketProNYGames Concierge</h1>
+          <div className="hero-title-row">
+            <h1>PocketProNYGames Concierge</h1>
+            <WorkingAnimation />
+          </div>
           <p className="lead">
             Ask about Take 5, Pick 3, Powerball, Mega Millions, and every other NY game.
             Answers use the real past winning numbers saved in the app.

@@ -60,6 +60,7 @@ describe('GuidedPath — one question at a time', () => {
     tap('Show my picks');
     expect(onPickGame).toHaveBeenCalledWith('take5');
     expect(onOpenSection).toHaveBeenCalledWith('predict');
+    expect(container.textContent).toContain('What next?');
     expect(container.textContent).toContain('Done — it is open below.');
     tap('Check how picks did before');
     expect(container.textContent).toContain('how picks did for Take 5');
@@ -159,6 +160,65 @@ describe('GuidedPath — one question at a time', () => {
     expect(row.textContent).toContain('Load past results');
     expect(row.textContent).not.toContain('See number picks');
     expect(row.textContent).not.toContain('Saved data');
+  });
+
+  test('conversation never ends: What next loops across topics and games', () => {
+    const { onOpenSection, onPickGame } = renderGuided();
+    tap('See number picks');
+    tap('Take 5');
+    tap('Show my picks');
+    // Done is not an ending — plain follow-ups, big answers
+    expect(container.textContent).toContain('What next?');
+    expect(container.textContent).toContain('Keep going');
+    expect(container.textContent).toContain('Another game');
+    expect(container.textContent).toContain('Ask a question');
+    expect(container.textContent).toContain('Do something else');
+    // Another game: same workflow, back to Which game?
+    tap('Another game');
+    expect(container.textContent).toContain('Which game?');
+    tap('Powerball');
+    tap('Show my picks');
+    expect(onPickGame).toHaveBeenCalledWith('powerball');
+    expect(container.textContent).toContain('What next?');
+    // Next topic: check how picks did, game carried over
+    tap('Check how picks did before');
+    expect(container.textContent).toContain('how picks did for Powerball');
+    tap('Show how picks did');
+    expect(onOpenSection).toHaveBeenCalledWith('roi');
+    expect(container.textContent).toContain('What next?');
+    // Ask something else, then loop again from there
+    tap('Ask a question');
+    tap('Ask my question');
+    expect(onOpenSection).toHaveBeenCalledWith('chat');
+    expect(container.textContent).toContain('What next?');
+    expect(container.textContent).toContain('Do something else');
+    tap('Do something else');
+    expect(container.textContent).toContain('What do you want to do?');
+  });
+
+  test('topic cards fade: old topic leaves, new topic fades in', () => {
+    jest.useFakeTimers();
+    try {
+      renderGuided();
+      tap('See number picks');
+      expect(container.querySelector('.guided-applicable-leaving')).toBeNull();
+      tap('Take 5');
+      tap('Show my picks');
+      tap('Ask a question');
+      // Ask topic cards are current; picks-topic cards are fading out
+      const current = container.querySelector('.guided-applicable:not(.guided-applicable-leaving)');
+      expect(current.textContent).toContain('Ask a question');
+      const leaving = container.querySelector('.guided-applicable-leaving');
+      expect(leaving).not.toBeNull();
+      expect(leaving.getAttribute('aria-hidden')).toBe('true');
+      expect(leaving.querySelectorAll('button').length).toBe(0);
+      // Screen fades on each question change (keyed screen wrapper)
+      expect(container.querySelector('.guided-screen')).not.toBeNull();
+      act(() => { jest.advanceTimersByTime(400); });
+      expect(container.querySelector('.guided-applicable-leaving')).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test('prettyGame names games in plain words', () => {

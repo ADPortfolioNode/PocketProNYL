@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 from routes import health, games, models, chroma, ingestion, predictions, training, experiments, chat
-from routes import accuracy, chain, patterns, retro, roi
+from routes import accuracy, chain, patterns, retro, roi, threads
 from middleware.rate_limit import rate_limit_middleware
 from middleware.auth import api_key_auth_middleware
 from state.ingestion_worker import start_background_ingestion
@@ -80,6 +80,7 @@ app.include_router(chain.router)
 app.include_router(patterns.router)
 app.include_router(retro.router)
 app.include_router(roi.router)
+app.include_router(threads.router)
 
 if __name__ == "__main__":
     import uvicorn
