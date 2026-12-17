@@ -110,7 +110,7 @@ export default function ResourcesPage() {
       <h1>Program Resources</h1>
       <p className="lead">
         Official rules, how-to-play guides, and results pages for every NY Lottery program tracked by PocketPro.
-        Digest a program's dataset here and preview the most recent draws that were ingested.
+        Load a game's data here and preview the most recent draws.
       </p>
       {loading && <p className="text-muted">Loading resources…</p>}
       {error && !loading && <div className="alert alert-warning">{error}</div>}
@@ -185,7 +185,7 @@ export default function ResourcesPage() {
                     disabled={isIngesting}
                     onClick={() => startIngest(key)}
                   >
-                    {isIngesting ? 'Digesting…' : 'Digest Dataset'}
+                    {isIngesting ? 'Loading…' : 'Load data'}
                   </button>
                   <button
                     type="button"
@@ -215,7 +215,7 @@ export default function ResourcesPage() {
                       <div className="alert alert-warning py-1 px-2 small mb-0">{drawsError[key]}</div>
                     )}
                     {!drawsLoading[key] && !drawsError[key] && draws.length === 0 && (
-                      <p className="text-muted small mb-0">No draws ingested yet. Click "Digest Dataset" to pull data.</p>
+                      <p className="text-muted small mb-0">No draws loaded yet. Click "Load data" to pull data.</p>
                     )}
                     {!drawsLoading[key] && draws.length > 0 && (
                       <table className="table table-sm table-dark table-striped mb-0 resource-draws-table">

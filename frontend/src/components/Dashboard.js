@@ -1695,7 +1695,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
               onClick={startIngest} 
               disabled={ingestStatus === 'in progress' || !selectedGame}
             >
-              {ingestStatus === 'in progress' ? 'Ingesting...' : 'Run Ingest'}
+              {ingestStatus === 'in progress' ? 'Loading game data…' : 'Load game data'}
             </button>
             {renderCardErrorAlert('Ingestion Error', ingestErrorMessage, 'mt-3 mb-0')}
             
