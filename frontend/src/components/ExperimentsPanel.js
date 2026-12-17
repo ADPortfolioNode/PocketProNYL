@@ -4,9 +4,9 @@ import { formatExperimentTimestamp } from '../utils/timestampUtils';
 export default function ExperimentsPanel({ experiments }) {
   return (
     <div className="card p-3">
-      <h5>Experiments</h5>
+      <h5>Past teaching runs</h5>
       {experiments.length === 0 ? (
-        <p>No experiments found.</p>
+        <p>No teaching runs yet. Teach the app first, then runs show up here.</p>
       ) : (
         <div className="table-responsive">
           <table className="table table-sm">

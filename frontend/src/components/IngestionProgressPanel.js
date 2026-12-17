@@ -145,7 +145,7 @@ export default function IngestionProgressPanel({ game, isActive, onComplete }) {
 
             {progress.error && (
                 <div className="alert alert-danger ingestion-progress-alert">
-                    <strong>Ingestion Failed:</strong> {progress.error}
+                    <strong>Loading failed:</strong> {progress.error}
                 </div>
             )}
 

@@ -61,7 +61,7 @@ describe('<TrainingChart />', () => {
     const { el, root } = renderChart({ active: true, testId: 'training-chart-train' });
     expect(el.querySelector('[data-testid="training-chart-train"]')).not.toBeNull();
     expect(el.querySelector('img')).toBeNull();
-    expect(el.textContent).toContain('retrying');
+    expect(el.textContent).toContain('still loading');
     act(() => root.unmount());
   });
 

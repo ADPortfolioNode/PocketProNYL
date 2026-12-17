@@ -38,7 +38,7 @@ export default function WorkflowChart({ flow, game, refreshMs = 15000, active = 
   return (
     <figure className={`workflow-chart${active ? ' is-live' : ''}`} data-testid={testId || `workflow-chart-${flow}`}>
       <figcaption className="workflow-chart__head">
-        <span className="workflow-chart__title">{title || 'Live workflow · matplotlib'}</span>
+        <span className="workflow-chart__title">{title || 'Progress chart'}</span>
         <span className={`workflow-chart__live${active ? ' is-live' : ''}`} role="status">
           <i aria-hidden="true" />
           {active ? 'Live' : 'Updated'}
@@ -49,7 +49,7 @@ export default function WorkflowChart({ flow, game, refreshMs = 15000, active = 
         <img src={displayedSrc} alt={`Live ${flow} workflow steps chart`} />
       ) : (
         <div className="workflow-chart__placeholder" role="status">
-          {failed ? 'Chart image retrying…' : 'Loading live chart…'}
+          {failed ? 'Chart is still loading…' : 'Loading chart…'}
         </div>
       )}
     </figure>

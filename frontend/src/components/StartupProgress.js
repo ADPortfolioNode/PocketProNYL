@@ -122,17 +122,17 @@ const StartupProgress = ({ onComplete }) => {
     const gamePercent = rowsTotal > 0 ? Math.min(100, (rowsDone / rowsTotal) * 100) : null;
     const barStatus = view.mode === 'error' ? 'error' : (isCompleted ? 'complete' : 'in_progress');
     const headline = {
-        connecting: 'Connecting to the backend…',
-        ingesting: 'Downloading game history…',
-        complete: 'Complete',
+        connecting: 'Starting up…',
+        ingesting: 'Downloading past results…',
+        complete: 'Ready',
         error: 'Needs attention',
     }[view.mode];
 
     return (
         <div className="container py-4 startup-shell">
-            <h2 className="mb-3">Lottery Data Initialization</h2>
-            <p className="text-muted">Downloading official draw history. You can open the dashboard anytime; games fill in as they finish.</p>
-            <button onClick={onComplete} className="btn btn-outline-secondary mb-4">Continue to Dashboard</button>
+            <h2 className="mb-3">Getting your past results ready</h2>
+            <p className="text-muted">Downloading the official past winning numbers. You can open the app anytime — games fill in as they finish. Tap the button below to go in now.</p>
+            <button onClick={onComplete} className="btn btn-outline-secondary mb-4">Continue to the app</button>
 
             <div className={`card startup-status-card mb-4 ${isCompleted ? 'is-complete' : 'is-active'}`}>
                 <div className="card-body">
@@ -141,17 +141,17 @@ const StartupProgress = ({ onComplete }) => {
                         <span className={isCompleted ? 'text-success' : (view.mode === 'error' ? 'text-danger' : 'text-warning')}>{headline}</span>
                     </p>
                     <p className="mb-2">
-                        <strong>Currently processing:</strong>{' '}
-                        {currentGame ? formatGameLabel(currentGame) : (view.mode === 'connecting' ? 'waiting for the first status update' : '—')}
+                        <strong>Working on:</strong>{' '}
+                        {currentGame ? formatGameLabel(currentGame) : (view.mode === 'connecting' ? 'just getting started' : '—')}
                     </p>
                     <p className="mb-0">
-                        <strong>Elapsed:</strong> {formatTime(elapsedSeconds)}
+                        <strong>Time so far:</strong> {formatTime(elapsedSeconds)}
                         {view.total ? <span className="text-muted"> · {view.gamesDone}/{view.total} games done</span> : null}
                     </p>
                 </div>
             </div>
 
-            <WorkflowChart flow="startup" active={view.mode === 'ingesting'} refreshMs={15000} title="Live startup · matplotlib" testId="workflow-chart-startup" />
+            <WorkflowChart flow="startup" active={view.mode === 'ingesting'} refreshMs={15000} title="Download progress chart" testId="workflow-chart-startup" />
 
             <div className="mb-4" data-testid="startup-progress">
                 <h4 className="mb-2">
@@ -175,21 +175,21 @@ const StartupProgress = ({ onComplete }) => {
                             value={gamePercent}
                             size="compact"
                             label={formatGameLabel(currentGame)}
-                            detail={rowsDone > 0 ? `${rowsDone.toLocaleString()}${rowsTotal ? ` / ${rowsTotal.toLocaleString()}` : ''} rows` : null}
+                            detail={rowsDone > 0 ? `${rowsDone.toLocaleString()}${rowsTotal ? ` / ${rowsTotal.toLocaleString()}` : ''} past results` : null}
                             testId="startup-game"
                         />
                     </div>
                 )}
             </div>
 
-            <h4>Game download status</h4>
+            <h4>Past results download</h4>
             <div className="table-responsive mb-4">
                 <table className="table table-hover align-middle">
                     <thead>
                         <tr>
                             <th>Game</th>
                             <th>Status</th>
-                            <th>Rows</th>
+                            <th>Past results</th>
                             <th style={{ minWidth: '140px' }}>Progress</th>
                         </tr>
                     </thead>
@@ -198,7 +198,7 @@ const StartupProgress = ({ onComplete }) => {
                             <tr key={game} className={game === currentGame ? 'table-warning' : ''}>
                                 <td className="fw-semibold">{formatGameLabel(game)}</td>
                                 <td className={gameData.status === 'completed' ? 'text-success' : gameData.status === 'ingesting' ? 'text-warning' : 'text-secondary'}>
-                                    {gameData.status}
+                                    {({completed:'Done',ingesting:'Loading…',fetching:'Loading…',running:'Loading…',queued:'Waiting',error:'Problem'}[gameData.status] || gameData.status)}
                                 </td>
                                 <td className="small text-muted">
                                     {gameData.rows_fetched > 0

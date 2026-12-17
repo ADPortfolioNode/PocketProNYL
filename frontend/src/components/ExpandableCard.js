@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import SimpleIcon from './SimpleIcon';
 
 /**
  * ExpandableCard — one card maximized at a time in the dashboard grid.
@@ -23,6 +24,9 @@ function formatMetadataValue(value) {
 
 export default function ExpandableCard({
   title,
+  subtitle = '',
+  icon = null,
+  steps = [],
   children,
   metadata = {},
   statusBadge,
@@ -82,14 +86,20 @@ export default function ExpandableCard({
         tabIndex={0}
         aria-expanded={expanded}
       >
-        <h5 className={`${neonBorder ? 'text-neon' : ''} mb-0`}>
-          {title}
-        </h5>
+        <div className="expandable-card-heading">
+          {icon && <SimpleIcon name={icon} />}
+          <div>
+            <h5 className={`${neonBorder ? 'text-neon' : ''} mb-0`}>
+              {title}
+            </h5>
+            {subtitle && <div className="expandable-card-subtitle">{subtitle}</div>}
+          </div>
+        </div>
         <div className="expandable-card-actions">
           {statusBadge && <span>{statusBadge}</span>}
           {isActive && (
             <span className="badge bg-warning text-dark">
-              Active
+              Working
             </span>
           )}
           <button
@@ -99,7 +109,7 @@ export default function ExpandableCard({
               e.stopPropagation();
               handleToggle();
             }}
-            aria-label={expanded ? 'Collapse card' : 'Maximize card'}
+            aria-label={expanded ? `Close ${title}` : `Open ${title}`}
           >
             {expanded ? '▼' : '▶'}
           </button>
@@ -107,9 +117,16 @@ export default function ExpandableCard({
       </div>
 
       <div className="card-body expandable-card-body" hidden={isMinimized}>
+          {expanded && steps.length > 0 && (
+            <ol className="workflow-steps" aria-label={`Steps: ${title}`}>
+              {steps.map((step, i) => (
+                <li key={i}><span className="workflow-step-num">{i + 1}</span>{step}</li>
+              ))}
+            </ol>
+          )}
           {expanded && Object.keys(metadata).length > 0 && (
             <div className="expandable-metadata mb-3">
-              <h6 className="mb-2">Metadata</h6>
+              <h6 className="mb-2">Details</h6>
               <div className="expandable-metadata-grid">
                 {Object.entries(metadata).map(([key, value]) => (
                   <div key={key} className="expandable-metadata-row">

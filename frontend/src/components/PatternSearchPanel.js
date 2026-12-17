@@ -146,7 +146,7 @@ export default function PatternSearchPanel({ games = [], pollMs = 2500 }) {
           )}
           <table className="insight-table">
             <thead>
-              <tr><th>Signal</th><th>Window</th><th>Lift vs chance</th><th>p</th><th>q (FDR)</th><th>Trend</th><th>Holdout lift</th><th>Verdict</th></tr>
+              <tr><th>Pattern</th><th>Draws checked</th><th>Better than luck?</th><th>Luck check</th><th>False-alarm check</th><th>Going up or down</th><th>Held up on new draws?</th><th>Bottom line</th></tr>
             </thead>
             <tbody>
               {shown.map((r) => {

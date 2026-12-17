@@ -7,7 +7,7 @@ export default function PredictionDisplayWindow({ ingestStatus, trainStatus, ing
 
       {/* Ingestion Steps */}
       <div className="mb-3">
-        <h6>Ingestion Results</h6>
+        <h6>Loading results</h6>
         <div className="d-flex justify-content-between">
           <span>Status: {ingestStatus}</span>
           <span className={`badge ${ingestStatus === 'completed' ? 'bg-success' : ingestStatus === 'in progress' ? 'bg-warning' : ingestStatus === 'error' ? 'bg-danger' : 'bg-secondary'}`}>{ingestStatus}</span>
@@ -17,8 +17,8 @@ export default function PredictionDisplayWindow({ ingestStatus, trainStatus, ing
             <progress className="prediction-progress" value={ingestProgress} max="100" />
           </div>
         )}
-        {ingestStatus === 'completed' && <p className="text-success">Data ingestion completed successfully.</p>}
-        {ingestStatus === 'error' && <p className="text-danger">Data ingestion failed. Check logs.</p>}
+        {ingestStatus === 'completed' && <p className="text-success">Past results loaded.</p>}
+        {ingestStatus === 'error' && <p className="text-danger">Loading past results failed. Try again.</p>}
       </div>
 
       {/* Training Results */}
@@ -63,7 +63,7 @@ export default function PredictionDisplayWindow({ ingestStatus, trainStatus, ing
             </div>
           ))
         ) : (
-          <p>No suggestions available. Complete ingestion and training first.</p>
+          <p>No picks yet. Load past results and teach the app first.</p>
         )}
       </div>
     </div>

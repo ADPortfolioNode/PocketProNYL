@@ -688,3 +688,33 @@ body {
 .workflow-howto summary::-webkit-details-marker { display: none; }
 .workflow-howto summary::before { content: "▸ "; color: var(--nyl-accent); }
 .workflow-howto[open] summary::before { content: "▾ "; }
+
+/* Simple layout pass (2026-12-17): big tap targets, plain icons */
+.quick-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1rem; }
+.quick-action { display: flex; align-items: center; gap: 0.6rem; min-height: 56px;
+  padding: 0.7rem 1.1rem; font-size: 1.05rem; font-weight: 700; border-radius: 14px;
+  border: 2px solid var(--nyl-accent, #38bdf8); background: rgba(56,189,248,0.12);
+  color: inherit; cursor: pointer; }
+.quick-action:hover, .quick-action:focus-visible { background: rgba(56,189,248,0.28); }
+.expandable-card-header { min-height: 64px; display: flex; align-items: center;
+  justify-content: space-between; gap: 0.75rem; cursor: pointer; }
+.expandable-card-heading { display: flex; align-items: center; gap: 0.7rem; }
+.expandable-card-heading .simple-icon { flex: 0 0 auto; color: var(--nyl-accent, #38bdf8); }
+.expandable-card-subtitle { font-size: 0.9rem; opacity: 0.8; margin-top: 0.1rem; }
+.expandable-card-actions button { min-width: 48px; min-height: 48px; font-size: 1.1rem; }
+
+.guide-next { margin-top: 1rem; padding: 0.85rem 1rem; border-radius: 12px;
+  border-left: 6px solid var(--nyl-accent, #38bdf8); background: rgba(56,189,248,0.10);
+  font-size: 1.02rem; line-height: 1.45; }
+
+.workflow-steps { list-style: none; padding: 0.75rem 1rem; margin: 0 0 1rem;
+  border-radius: 12px; background: rgba(56,189,248,0.08); }
+.workflow-steps li { display: flex; align-items: center; gap: 0.65rem;
+  padding: 0.35rem 0; font-size: 1rem; }
+.workflow-step-num { flex: 0 0 auto; width: 28px; height: 28px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-weight: 800; background: var(--nyl-accent, #38bdf8); color: #06202e; }
+/* UX pass: every workflow button/select is an easy tap target */
+.expandable-card .btn, .expandable-card .insight-btn { min-height: 48px; font-size: 1rem; padding: 0.6rem 1.1rem; }
+.expandable-card select, .expandable-card input { min-height: 48px; font-size: 1rem; }
+.expandable-card button:focus-visible, .quick-action:focus-visible { outline: 3px solid var(--nyl-accent, #38bdf8); outline-offset: 2px; }

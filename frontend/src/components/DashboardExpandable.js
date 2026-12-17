@@ -207,7 +207,7 @@ export default function Dashboard() {
     <div className="dashboard">
       {/* Header with Game Selector */}
       <div className="dashboard-header">
-        <h1>Lottery Data Pipeline</h1>
+        <h1>NY Games past results</h1>
         <div className="game-selector-wrapper">
           <label htmlFor="game-select" className="label">Select Game:</label>
           <select
@@ -242,14 +242,14 @@ export default function Dashboard() {
         {/* Control Panel - Click to Expand */}
         <ExpandableCard 
           id="control-panel"
-          title="Data Pipeline Control"
+          title="Load and teach"
           badge={{
             class: `badge-${ingestStatus === 'completed' ? 'success' : ingestStatus === 'error' ? 'error' : 'info'}`,
             text: ingestStatus.charAt(0).toUpperCase() + ingestStatus.slice(1)
           }}
         >
           <div className="form-group">
-            <label htmlFor="ingest-game" className="label">Game for Ingestion:</label>
+            <label htmlFor="ingest-game" className="label">Game to load:</label>
             <select
               id="ingest-game"
               value={selectedForIngest}
@@ -274,7 +274,7 @@ export default function Dashboard() {
                   Loading game data…
                 </>
               ) : (
-                'Start Ingestion'
+                'Load past results'
               )}
             </button>
           </div>
@@ -291,7 +291,7 @@ export default function Dashboard() {
                   Training...
                 </>
               ) : (
-                `Train Model for ${selectedGame.toUpperCase()}`
+                `Teach the app: ${selectedGame.toUpperCase()}`
               )}
             </button>
           </div>
@@ -325,7 +325,7 @@ export default function Dashboard() {
       <div className="dashboard-grid grid-cols-1">
         <ExpandableCard 
           id="chroma-status"
-          title="ChromaDB Status"
+          title="Saved data"
         >
           <ChromaStatusPanel />
         </ExpandableCard>
@@ -343,7 +343,7 @@ export default function Dashboard() {
         {selectedGame && (
           <ExpandableCard 
             id="chat"
-            title="Chat Assistant"
+            title="Ask PocketPro"
           >
             <ChatPanel />
           </ExpandableCard>

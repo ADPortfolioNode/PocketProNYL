@@ -92,7 +92,7 @@ export default function ChromaStatusPanel() {
     return (
         <div className="card p-3 mb-3 h-100">
             <div className="d-flex justify-content-between align-items-center mb-3">
-                <h5 className="mb-0">ChromaDB Collections Status</h5>
+                <h5 className="mb-0">Saved past results</h5>
                 {refreshing && !loading && !error && (
                     <span className="small text-muted">Refreshing...</span>
                 )}
@@ -110,7 +110,7 @@ export default function ChromaStatusPanel() {
                     <div className="spinner-border text-primary" role="status">
                         <span className="visually-hidden">Loading...</span>
                     </div>
-                    <p>Loading collections...</p>
+                    <p>Loading saved results…</p>
                 </div>
             )}
             {error && collections.length === 0 && (
@@ -124,7 +124,7 @@ export default function ChromaStatusPanel() {
                 </div>
             )}
             {!loading && !error && collections.length === 0 && (
-                <p className="text-muted">No ChromaDB collections found. Run ingestion to populate.</p>
+                <p className="text-muted">Nothing saved yet. Load past results first.</p>
             )}
             {meta && (
                 <div className="small text-muted mb-2">

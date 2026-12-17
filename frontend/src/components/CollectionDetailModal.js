@@ -94,7 +94,7 @@ export default function CollectionDetailModal({ collection, apiBase, onClose }) 
           <div className="alert alert-warning py-1 px-2 small mb-0">{drawsError}</div>
         )}
         {!loadingDraws && !drawsError && draws.length === 0 && (
-          <p className="text-muted small mb-0">No draws ingested yet for this collection.</p>
+          <p className="text-muted small mb-0">No past results saved for this game yet.</p>
         )}
         {!loadingDraws && !drawsError && draws.length > 0 && (
           <table className="table table-sm table-dark table-striped mb-0">

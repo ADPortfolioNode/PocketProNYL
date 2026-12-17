@@ -50,7 +50,7 @@ const Header = ({ startupStatus }) => {
         </nav>
         {isError ? (
           <span className="magazine-badge" role="status">
-            Game data didn&rsquo;t load — check the backend, then retry
+            Game data didn&rsquo;t load — make sure the app is running, then try again
           </span>
         ) : showProgress && isLoading ? (
           <div className="magazine-ingest" aria-label="Loading game data">

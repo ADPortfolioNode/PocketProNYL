@@ -87,7 +87,7 @@ describe('StartupProgress screen', () => {
     axios.get.mockResolvedValue({ data: '<!doctype html><html></html>' });
     await act(async () => { root.render(<StartupProgress onComplete={() => {}} />); });
     await flush();
-    expect(container.textContent).toContain('Connecting to the backend');
+    expect(container.textContent).toContain('Starting up');
     expect(container.textContent).not.toContain('/ 1 games');
   });
 
