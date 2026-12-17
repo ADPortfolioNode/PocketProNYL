@@ -750,3 +750,48 @@ body {
 .guided-applicable-card:hover, .guided-applicable-card:focus-visible {
   background: rgba(56,189,248,0.32); outline: 3px solid var(--nyl-accent, #38bdf8); outline-offset: 2px; }
 .guided-applicable-card .simple-icon { color: var(--nyl-accent, #38bdf8); }
+
+/* Guided conversation (2026-12-17): it never ends; cards fade in/out.
+   Animation guides attention only — content is readable throughout,
+   and prefers-reduced-motion turns all of it off. */
+@keyframes guided-fade-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes guided-fade-out {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(-6px); }
+}
+.guided-screen { animation: guided-fade-in 0.3s ease both; }
+.guided-applicable-card { animation: guided-fade-in 0.35s ease both; }
+.guided-applicable-leaving { animation: guided-fade-out 0.32s ease both;
+  pointer-events: none; margin-top: 0.6rem; }
+@media (prefers-reduced-motion: reduce) {
+  .guided-screen, .guided-applicable-card, .guided-applicable-leaving {
+    animation: none;
+  }
+}
+
+/* Working animation (2026-12-17): matplotlib frames of current
+   threads; shown only while work runs, collapsed when idle. */
+.working-animation { margin-top: 1rem; padding: 0.9rem 1.1rem; border-radius: 16px;
+  border: 2px solid rgba(251,191,36,0.65); background: rgba(251,191,36,0.08);
+  animation: guided-fade-in 0.3s ease both; }
+.working-animation-label { font-size: 1.15rem; font-weight: 800; margin: 0 0 0.4rem; }
+.working-animation-frame { display: block; width: 100%; max-width: 720px; height: auto; }
+.working-animation-note { margin: 0.4rem 0 0; font-size: 0.95rem; opacity: 0.85; }
+@media (prefers-reduced-motion: reduce) {
+  .working-animation { animation: none; }
+}
+
+/* Floating timeline beside the opening title (2026-12-17): the
+   concierge thread branches into task steps; collapses when idle
+   (component renders nothing), stacks under the title on phones. */
+.hero-title-row { display: flex; align-items: flex-start; gap: 1rem; flex-wrap: nowrap; }
+.hero-title-row h1 { flex: 1 1 230px; min-width: 0; font-size: clamp(1.45rem, 2.4vw, 1.85rem); line-height: 1.12; }
+.hero-title-row .working-animation { float: right; flex: 0 1 285px; min-width: 210px;
+  margin-top: 0.2rem; }
+@media (max-width: 720px) {
+  .hero-title-row { flex-wrap: wrap; }
+  .hero-title-row .working-animation { float: none; flex: 1 1 100%; }
+}

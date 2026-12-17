@@ -105,7 +105,32 @@ export const QUESTIONS = {
   game: 'Which game?',
   ready: 'Ready?',
   done: 'Done — it is open below.',
+  whatNext: 'What next?',
 };
+
+/**
+ * Follow-up answers after a workflow opens, built from the data so
+ * the conversation never ends: the workflow's own next step, the
+ * same thing for another game (when a game was asked), asking a
+ * question, and starting over. Kinds: 'next' | 'another-game' |
+ * 'ask' | 'start-over'. A new workflow joins the loop just by
+ * naming its `next` — no screen changes, no hardcoded list.
+ */
+export function followUps(workflow, workflows = WORKFLOWS) {
+  if (!workflow) return [{ kind: 'start-over' }];
+  const out = [];
+  const next = workflow.next ? workflowById(workflow.next, workflows) : null;
+  if (next) out.push({ kind: 'next', workflow: next, label: workflow.nextLabel || next.label });
+  if (workflow.askGame) {
+    out.push({ kind: 'another-game', label: 'Another game', hint: 'Same thing, different game' });
+  }
+  const ask = workflowById('ask', workflows);
+  if (ask && workflow.id !== ask.id) {
+    out.push({ kind: 'ask', workflow: ask, label: ask.label, hint: ask.hint });
+  }
+  out.push({ kind: 'start-over', label: 'Do something else' });
+  return out;
+}
 
 export function workflowById(id, workflows = WORKFLOWS) {
   return workflows.find((w) => w.id === id) || null;

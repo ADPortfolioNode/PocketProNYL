@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import SimpleIcon from './SimpleIcon';
 import {
   WORKFLOWS,
@@ -8,6 +8,7 @@ import {
   prettyGame,
   pathLength,
   applicableCards,
+  followUps,
 } from './guidedConfig';
 
 export { prettyGame };
@@ -19,8 +20,11 @@ export { prettyGame };
  * questions slot in as config rows — no new screens, and step
  * counts are counted from the path taken, never hardcoded.
  * For a 48-year-old trying to figure it out: big tap answers,
- * plain words only, Back always there, a clear Done screen,
- * and no dead ends. Cards below stay for direct access.
+ * plain words only, Back always there, and the conversation
+ * never ends — after Done it asks "What next?" and loops.
+ * Topic cards fade in when they apply and fade out when the
+ * topic changes (no animation with prefers-reduced-motion).
+ * Cards below stay for direct access.
  */
 export default function GuidedPath({
   games = [],
@@ -45,6 +49,31 @@ export default function GuidedPath({
   const gameAnswer = workflow && workflow.askGame
     ? answers[workflow.primary ? 1 : 2]
     : null;
+
+  // Topic cards fade out when the topic changes: keep the old row
+  // briefly (plain divs, hidden from taps and screen readers) while
+  // the new row fades in. Reduced motion: no wait, no animation.
+  const cards = workflow ? applicableCards(workflow, workflows) : [];
+  const cardsKey = cards.map((w) => w.id).join(',');
+  const prevCardsRef = useRef([]);
+  const [leavingCards, setLeavingCards] = useState([]);
+  useEffect(() => {
+    const prev = prevCardsRef.current;
+    const prevKey = prev.map((w) => w.id).join(',');
+    if (prev.length && prevKey !== cardsKey) {
+      const reduced = typeof window !== 'undefined'
+        && window.matchMedia
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!reduced) {
+        setLeavingCards(prev);
+        const t = setTimeout(() => setLeavingCards([]), 320);
+        prevCardsRef.current = cards;
+        return () => clearTimeout(t);
+      }
+    }
+    prevCardsRef.current = cards;
+    return undefined;
+  }, [cardsKey]);
 
   const totalSteps = workflow
     ? pathLength(workflow)
@@ -73,13 +102,26 @@ export default function GuidedPath({
     if (onOpenSection) onOpenSection(workflow.section);
     setOpened(true);
   };
-  const goNext = () => {
-    const next = workflowById(workflow.next, workflows);
-    if (!next) return startOver();
+  const goToWorkflow = (target, keepGame = true) => {
     setOpened(false);
-    setAnswers(next.primary
-      ? [next.id, ...(next.askGame && gameAnswer ? [gameAnswer] : [])]
-      : ['more', next.id, ...(next.askGame && gameAnswer ? [gameAnswer] : [])]);
+    setAnswers(target.primary
+      ? [target.id, ...(keepGame && target.askGame && gameAnswer ? [gameAnswer] : [])]
+      : ['more', target.id, ...(keepGame && target.askGame && gameAnswer ? [gameAnswer] : [])]);
+  };
+  const anotherGame = () => {
+    // Same workflow, back to "Which game?" — conversation loops.
+    setOpened(false);
+    setAnswers((prev) => prev.slice(0, workflow.primary ? 1 : 2));
+  };
+  const followUpAction = (f) => {
+    if (f.kind === 'next' || f.kind === 'ask') return () => goToWorkflow(f.workflow);
+    if (f.kind === 'another-game') return anotherGame;
+    return startOver;
+  };
+  const followUpIcon = (f) => {
+    if (f.workflow) return f.workflow.icon;
+    if (f.kind === 'another-game') return 'ticket';
+    return 'search';
   };
 
   const answerButton = (key, icon, label, hint, onClick, main = false) => (
@@ -138,26 +180,33 @@ export default function GuidedPath({
       </>
     );
   } else if (workflow && opened) {
-    const next = workflow.next ? workflowById(workflow.next, workflows) : null;
+    // The conversation doesn't end: Done, then "What next?" loops.
     body = (
       <>
-        <h2 className="guided-question">{QUESTIONS.done}</h2>
+        <h2 className="guided-question">{QUESTIONS.whatNext}</h2>
         <p className="guided-done-text">
+          {QUESTIONS.done}{' '}
           {workflow.doneText.replace('{game}', prettyGame(gameAnswer))}
         </p>
         <div className="guided-answers">
-          {next && answerButton('next', next.icon, workflow.nextLabel || next.label, null, goNext)}
-          {answerButton('again', 'search', 'Do something else', null, startOver)}
+          {followUps(workflow, workflows).map((f, i) => answerButton(
+            f.kind, followUpIcon(f), f.label, f.hint || null,
+            followUpAction(f), i === 0,
+          ))}
         </div>
       </>
     );
   }
 
+  const screenKey = opened
+    ? `what-next-${workflow ? workflow.id : ''}-${gameAnswer || ''}`
+    : answers.join('/') || 'start';
+
   return (
     <section className="guided-path" aria-label="Step by step guide">
       <div className="guided-top">
         <span className="guided-progress">
-          {opened ? 'Done' : `Step ${step} of ${totalSteps}`}
+          {opened ? 'Keep going' : `Step ${step} of ${totalSteps}`}
         </span>
         <button
           type="button"
@@ -173,21 +222,34 @@ export default function GuidedPath({
           </button>
         )}
       </div>
-      {body}
+      <div key={screenKey} className="guided-screen">{body}</div>
       {workflow && (
         <div className="guided-applicable" aria-label="Cards that fit this">
           <p className="guided-applicable-title">Cards that fit this:</p>
           <div className="guided-applicable-row">
-            {applicableCards(workflow, workflows).map((w) => (
+            {cards.map((w, i) => (
               <button
-                key={w.id}
+                key={`${workflow.id}-${w.id}`}
                 type="button"
                 className="guided-applicable-card"
+                style={{ animationDelay: `${i * 70}ms` }}
                 onClick={() => onOpenSection && onOpenSection(w.section)}
               >
                 <SimpleIcon name={w.icon} size={26} />
                 <span>{w.label}</span>
               </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {leavingCards.length > 0 && (
+        <div className="guided-applicable guided-applicable-leaving" aria-hidden="true">
+          <div className="guided-applicable-row">
+            {leavingCards.map((w) => (
+              <span key={`leaving-${w.id}`} className="guided-applicable-card">
+                <SimpleIcon name={w.icon} size={26} />
+                <span>{w.label}</span>
+              </span>
             ))}
           </div>
         </div>
