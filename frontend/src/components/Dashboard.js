@@ -15,6 +15,7 @@ import { RETIRED_LABEL } from './RetiredBadge';
 import IngestionProgressPanel from './IngestionProgressPanel';
 import ExpandableCard from './ExpandableCard';
 import SimpleIcon from './SimpleIcon';
+import GuidedPath from './GuidedPath';
 import ProgressiveProgressBar from './ProgressiveProgressBar';
 import WorkflowChart from './WorkflowChart';
 import TrainingChart from './TrainingChart';
@@ -1589,20 +1590,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
                 ? 'Past results are loaded and the app has studied them. Tap "See number picks" for ideas, or "Check how picks did" to see the real record.'
                 : 'Past results are loaded. Next, teach the app (step 2 below) so the picks use what it learned.'}
           </div>
-          <div className="quick-actions" aria-label="Start here">
-            <button type="button" className="quick-action" onClick={() => openSection('chat')}>
-              <SimpleIcon name="chat" size={30} />
-              <span>Ask a question</span>
-            </button>
-            <button type="button" className="quick-action" onClick={() => openSection('predict')}>
-              <SimpleIcon name="ticket" size={30} />
-              <span>See number picks</span>
-            </button>
-            <button type="button" className="quick-action" onClick={() => openSection('roi')}>
-              <SimpleIcon name="check" size={30} />
-              <span>Check how picks did</span>
-            </button>
-          </div>
+          <GuidedPath games={games} onOpenSection={openSection} onPickGame={setSelectedGame} />
         </div>
         {conciergeCard}
       </section>
