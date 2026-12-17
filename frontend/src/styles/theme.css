@@ -718,3 +718,35 @@ body {
 .expandable-card .btn, .expandable-card .insight-btn { min-height: 48px; font-size: 1rem; padding: 0.6rem 1.1rem; }
 .expandable-card select, .expandable-card input { min-height: 48px; font-size: 1rem; }
 .expandable-card button:focus-visible, .quick-action:focus-visible { outline: 3px solid var(--nyl-accent, #38bdf8); outline-offset: 2px; }
+
+/* Guided path (2026-12-17): one question at a time, big tap answers */
+.guided-path { margin-top: 1.25rem; padding: 1.1rem; border-radius: 16px;
+  border: 2px solid var(--nyl-accent, #38bdf8); background: rgba(56,189,248,0.08); }
+.guided-top { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.guided-progress { font-weight: 800; font-size: 1rem; margin-right: auto; }
+.guided-back { min-height: 48px; padding: 0.5rem 1rem; font-size: 1rem; font-weight: 700;
+  border-radius: 12px; border: 2px solid var(--nyl-accent, #38bdf8);
+  background: transparent; color: inherit; cursor: pointer; }
+.guided-back:disabled { opacity: 0.4; cursor: default; }
+.guided-question { font-size: 1.7rem; font-weight: 800; margin: 0.9rem 0; }
+.guided-answers { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.8rem; }
+.guided-answer { display: flex; flex-direction: column; align-items: flex-start; gap: 0.3rem;
+  min-height: 96px; padding: 1rem; text-align: left; border-radius: 16px; cursor: pointer;
+  border: 2px solid var(--nyl-accent, #38bdf8); background: rgba(56,189,248,0.12); color: inherit; }
+.guided-answer:hover, .guided-answer:focus-visible { background: rgba(56,189,248,0.30); outline: 3px solid var(--nyl-accent, #38bdf8); outline-offset: 2px; }
+.guided-answer .simple-icon { color: var(--nyl-accent, #38bdf8); }
+.guided-answer-label { font-size: 1.2rem; font-weight: 800; line-height: 1.2; }
+.guided-answer-hint { font-size: 0.98rem; opacity: 0.85; }
+.guided-answer-main { background: rgba(56,189,248,0.32); }
+.guided-done-text { font-size: 1.12rem; line-height: 1.5; margin-bottom: 1rem; }
+.guided-note { margin: 1rem 0 0; font-size: 0.95rem; opacity: 0.8; }
+.guided-applicable { margin-top: 1.1rem; }
+.guided-applicable-title { font-weight: 800; font-size: 1rem; margin-bottom: 0.5rem; }
+.guided-applicable-row { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.guided-applicable-card { display: inline-flex; align-items: center; gap: 0.55rem;
+  min-height: 56px; padding: 0.6rem 1rem; font-size: 1.05rem; font-weight: 700;
+  border-radius: 14px; border: 2px solid var(--nyl-accent, #38bdf8);
+  background: rgba(56,189,248,0.16); color: inherit; cursor: pointer; }
+.guided-applicable-card:hover, .guided-applicable-card:focus-visible {
+  background: rgba(56,189,248,0.32); outline: 3px solid var(--nyl-accent, #38bdf8); outline-offset: 2px; }
+.guided-applicable-card .simple-icon { color: var(--nyl-accent, #38bdf8); }
