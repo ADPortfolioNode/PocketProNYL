@@ -25,7 +25,9 @@ const Header = ({ startupStatus }) => {
   const progressPercentage = Number.isFinite(percentFromApi)
     ? Math.min(percentFromApi, 100)
     : Math.min((progress / total) * 100, 100);
-  const isCompleted = startupStatus?.status === 'completed';
+  const status = String(startupStatus?.status || '').toLowerCase();
+  const isLoading = ['ingesting', 'fetching', 'running'].includes(status);
+  const isError = ['error', 'failed'].includes(status) || startupStatus?.stalled === true;
   const rows = Number(startupStatus?.current_game_rows_fetched || 0);
   const rowsTotal = Number(startupStatus?.current_game_rows_total || 0);
   const game = startupStatus?.current_game
@@ -46,12 +48,16 @@ const Header = ({ startupStatus }) => {
             Resources
           </NavLink>
         </nav>
-        {showProgress && startupStatus ? (
-          <div className="magazine-ingest" aria-label="Ingestion progress">
+        {isError ? (
+          <span className="magazine-badge" role="status">
+            Game data didn&rsquo;t load — check the backend, then retry
+          </span>
+        ) : showProgress && isLoading ? (
+          <div className="magazine-ingest" aria-label="Loading game data">
             <div className="meta">
-              {isCompleted ? 'Ready' : 'Ingesting'}
-              {game ? ` · ${game}` : ''}
-              {rows > 0 ? ` · ${rows.toLocaleString()}${rowsTotal ? ` / ${rowsTotal.toLocaleString()}` : ''}` : ''}
+              Loading game data&hellip;
+              {game ? ` ${game}` : ''}
+              {rows > 0 ? ` · ${rows.toLocaleString()}${rowsTotal ? ` / ${rowsTotal.toLocaleString()}` : ''} draws` : ''}
               {' · '}
               {Math.round(progressPercentage)}%
             </div>
@@ -60,7 +66,7 @@ const Header = ({ startupStatus }) => {
             </div>
           </div>
         ) : (
-          <span className="magazine-badge">Ops desk</span>
+          <span className="magazine-badge" role="status">Ready</span>
         )}
       </div>
     </header>

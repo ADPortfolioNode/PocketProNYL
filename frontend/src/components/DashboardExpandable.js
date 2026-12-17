@@ -271,7 +271,7 @@ export default function Dashboard() {
               {ingestStatus === 'in progress' ? (
                 <>
                   <span className="spinner"></span>
-                  Ingesting...
+                  Loading game data…
                 </>
               ) : (
                 'Start Ingestion'

@@ -42,6 +42,8 @@ export function useStartupStatusPoll({
           current_game_rows_total: Number(data.current_game_rows_total || 0),
           current_task: data.current_task || null,
           completed_games: Number(data.completed_games || 0),
+          stalled: data.stalled === true,
+          phase: data.phase || null,
         });
         return data;
       },
