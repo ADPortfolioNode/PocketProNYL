@@ -78,6 +78,6 @@ describe('CollectionDetailModal', () => {
       root.render(<CollectionDetailModal collection={{ name: 'pick3', count: 0, state: 'empty', record_index: 2 }} apiBase="http://127.0.0.1:5002" onClose={onClose} />);
     });
     await flush();
-    expect(container.textContent).toContain('No draws ingested yet for this collection.');
+    expect(container.textContent).toContain('No past results saved for this game yet.');
   });
 });

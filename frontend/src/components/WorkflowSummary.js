@@ -6,20 +6,20 @@ export default function WorkflowSummary() {
     <>
     <DataFlowPipeline />
     <details className="card p-3 mb-3 workflow-howto">
-      <summary>How the workflow works</summary>
+      <summary>How this app works</summary>
       <h5 className="mt-3">UI/UX and User Workflow Summary</h5>
-      <p>This application provides a dashboard for a machine learning workflow with the following steps:</p>
+      <p>Three easy steps:</p>
       <ol>
         <li>
           <strong>Select a Game:</strong> The user starts by selecting a "game" from a dropdown menu. 
-          The list of games is fetched from the backend.
+          The app shows the NY games you can pick from.
         </li>
         <li>
-          <strong>Ingest Data:</strong> After selecting a game, the user can initiate data ingestion. 
+          <strong>Load past results:</strong> Pick a game and bring in its real past winning numbers. 
           The UI displays the progress and status of this process.
         </li>
         <li>
-          <strong>Train Model:</strong> Once data ingestion is complete, the user can start model training. 
+          <strong>Teach the app:</strong> Once results are loaded, the app studies them. 
           The UI shows the training progress and status.
         </li>
         <li>

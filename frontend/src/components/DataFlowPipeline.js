@@ -13,13 +13,13 @@ const isDone = (s) => DONE_WORDS.includes(String(s || '').toLowerCase());
 const isError = (s) => ['error', 'failed', 'failure'].includes(String(s || '').toLowerCase());
 
 const STAGE_META = [
-  { key: 'ingest', label: 'Ingest', glyph: '⇣', hint: 'NY Open Data draws into ChromaDB' },
-  { key: 'agents', label: 'Strategies & Agents', glyph: '◈', hint: 'RF, frequency, overdue, hot/cold, hybrid' },
-  { key: 'ensemble', label: 'Ensemble', glyph: '⟁', hint: 'Weighted blend of model votes' },
-  { key: 'prediction', label: 'Prediction', glyph: '✦', hint: 'Ranked number suggestions' },
+  { key: 'ingest', label: 'Load results', glyph: '⇣', hint: 'Real past winning numbers come in' },
+  { key: 'agents', label: 'Study the numbers', glyph: '◈', hint: 'Hot, cold, and overdue numbers' },
+  { key: 'ensemble', label: 'Mix the ideas', glyph: '⟁', hint: 'Best ideas put together' },
+  { key: 'prediction', label: 'Number picks', glyph: '✦', hint: 'Picks for the next draw' },
 ];
 
-const STATUS_TEXT = { idle: 'Standby', ready: 'Ready', active: 'Live', done: 'Done', error: 'Check' };
+const STATUS_TEXT = { idle: 'Waiting', ready: 'Ready', active: 'Working', done: 'Done', error: 'Problem' };
 
 function timeAgo(ts) {
   if (!ts) return '';
@@ -52,7 +52,7 @@ export function deriveStages({ startup, train, activity }) {
   } else if (populated > 0) {
     out.ingest = { status: 'done', detail: `${populated}${total ? ` of ${total}` : ''} games loaded`, percent: total ? (populated / total) * 100 : 100 };
   } else {
-    out.ingest = { status: 'idle', detail: startup ? 'No draw data yet' : 'Connecting…' };
+    out.ingest = { status: 'idle', detail: startup ? 'No past results yet' : 'Starting up…' };
   }
 
   // Strategies & agents (training, tuning, chat)
@@ -71,7 +71,7 @@ export function deriveStages({ startup, train, activity }) {
   } else if (trained || (last.agents && last.agents.ok)) {
     out.agents = { status: 'done', detail: trained ? `${trained} model${trained === 1 ? '' : 's'} trained this session` : `Ran ${timeAgo(last.agents.at)}` };
   } else {
-    out.agents = { status: populated > 0 ? 'ready' : 'idle', detail: populated > 0 ? 'Strategies standing by' : 'Waiting for data' };
+    out.agents = { status: populated > 0 ? 'ready' : 'idle', detail: populated > 0 ? 'Ready to study' : 'Waiting for past results' };
   }
 
   // Ensemble + Prediction follow the prediction calls
@@ -83,7 +83,7 @@ export function deriveStages({ startup, train, activity }) {
     } else if (last[k] && last[k].ok) {
       out[k] = { status: 'done', detail: `${k === 'ensemble' ? 'Blended' : 'Suggested'} ${timeAgo(last[k].at)}` };
     } else {
-      out[k] = { status: populated > 0 ? 'ready' : 'idle', detail: populated > 0 ? 'Ready on request' : 'Waiting for data' };
+      out[k] = { status: populated > 0 ? 'ready' : 'idle', detail: populated > 0 ? 'Ready when you are' : 'Waiting for past results' };
     }
   });
 
@@ -134,19 +134,19 @@ export default function DataFlowPipeline({ pollMs = 5000, idlePollMs = 15000 }) 
   anyActiveRef.current = anyActive;
 
   return (
-    <section className={`dataflow card mb-4 ${anyActive ? 'is-live' : ''}`} aria-label="Data flow pipeline">
+    <section className={`dataflow card mb-4 ${anyActive ? 'is-live' : ''}`} aria-label="How picks are made">
       <header className="dataflow__head">
         <div>
-          <p className="dataflow__eyebrow">Pipeline</p>
-          <h4 className="dataflow__title">Data flow</h4>
+          <p className="dataflow__eyebrow">Step by step</p>
+          <h4 className="dataflow__title">How your picks are made</h4>
         </div>
         <span className={`dataflow__beacon ${online ? (anyActive ? 'is-live' : 'is-idle') : 'is-offline'}`} role="status">
           <i aria-hidden="true" />
-          {online ? (anyActive ? 'Processing' : 'Idle') : 'Backend offline'}
+          {online ? (anyActive ? 'Working…' : 'Ready') : 'App not running yet'}
         </span>
       </header>
 
-      <WorkflowChart flow="pipeline" active={anyActive} refreshMs={15000} title="Live workflow · matplotlib" testId="workflow-chart-pipeline" />
+      <WorkflowChart flow="pipeline" active={anyActive} refreshMs={15000} title="Progress chart" testId="workflow-chart-pipeline" />
 
       <ol className="dataflow__track">
         {STAGE_META.map((meta, i) => {

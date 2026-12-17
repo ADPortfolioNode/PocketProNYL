@@ -14,6 +14,7 @@ import GameSelector from './GameSelector';
 import { RETIRED_LABEL } from './RetiredBadge';
 import IngestionProgressPanel from './IngestionProgressPanel';
 import ExpandableCard from './ExpandableCard';
+import SimpleIcon from './SimpleIcon';
 import ProgressiveProgressBar from './ProgressiveProgressBar';
 import WorkflowChart from './WorkflowChart';
 import TrainingChart from './TrainingChart';
@@ -51,8 +52,8 @@ const FILMSTRIP = [
   { src: '/css/assets/nyl-bg/concierge.jpg', alt: 'Analyst reviewing draw data', label: 'Concierge', section: 'chat' },
   { src: '/css/assets/nyl-bg/take5.jpg', alt: 'Five lottery balls on black glass', label: 'Take 5', section: 'games' },
   { src: '/css/assets/nyl-bg/jackpot.jpg', alt: 'Times Square lights on wet pavement', label: 'Jackpot', section: 'predict' },
-  { src: '/css/assets/nyl-bg/training.jpg', alt: 'Training dashboard on a laptop', label: 'Train', section: 'train' },
-  { src: '/css/assets/nyl-bg/dashboard.jpg', alt: 'Operations wall of lottery dashboards', label: 'Dashboard', section: 'chroma' },
+  { src: '/css/assets/nyl-bg/training.jpg', alt: 'Training dashboard on a laptop', label: 'Teach', section: 'train' },
+  { src: '/css/assets/nyl-bg/dashboard.jpg', alt: 'Operations wall of lottery dashboards', label: 'Saved data', section: 'chroma' },
   { src: '/css/assets/nyl-bg/subway.jpg', alt: 'Subway commuter checking a phone', label: 'On the go', section: 'predict' },
 ];
 
@@ -202,7 +203,7 @@ function TuningMetricsChart({ status, selectedGame }) {
   ].filter(([, value]) => Number.isFinite(value));
 
   if (!values.length) {
-    return <div className="tuning-metrics-empty">Run tuning to chart this game's validated accuracy floor.</div>;
+    return <div className="tuning-metrics-empty">Adjust the picks to see how well they did on past draws.</div>;
   }
   const overfitGap = Number(metrics.overfit_gap_percent);
   const holdoutP = Number(metrics.holdout_p_value);
@@ -212,7 +213,7 @@ function TuningMetricsChart({ status, selectedGame }) {
     <div className="tuning-metrics-chart" aria-label={`Tuning metadata chart for ${game || 'selected game'}`}>
       <div className="tuning-metrics-heading">
         <span>{String(game || 'selected game').toUpperCase()}</span>
-        <strong>VALIDATED ACCURACY</strong>
+        <strong>HOW PICKS DID ON PAST DRAWS</strong>
         {overfitBadge && (
           <span
             className={`tuning-overfit-badge${overfitBadge.isNote ? ' is-note' : ''}`}
@@ -237,13 +238,13 @@ function TuningMetricsChart({ status, selectedGame }) {
         <span>Random baseline: {hasMatchingMetrics && Number.isFinite(Number(metrics.random_baseline?.mean_partial_hits)) ? Number(metrics.random_baseline.mean_partial_hits).toFixed(2) : 'n/a'} hits</span>
         <span>Lift: {hasMatchingMetrics && Number.isFinite(Number(metrics.lift_vs_random)) ? `${Number(metrics.lift_vs_random).toFixed(2)}x` : 'n/a'}</span>
         {hasMatchingMetrics && metrics.overfit_gap_percent != null && Number.isFinite(overfitGap) && (
-          <span>Overfit gap: {formatAccuracyDelta(overfitGap)}</span>
+          <span>Memorizing gap: {formatAccuracyDelta(overfitGap)}</span>
         )}
         {hasMatchingMetrics && metrics.holdout_p_value != null && Number.isFinite(holdoutP) && (
-          <span>Holdout p: {holdoutP.toFixed(3)}</span>
+          <span>Luck check: {holdoutP.toFixed(3)}</span>
         )}
         <span>Batches: {hasMatchingMetrics ? (metrics.suggestion_history_count ?? 'n/a') : 'n/a'}</span>
-        <span>Regressions blocked: {hasMatchingMetrics ? (metrics.regression_count ?? 'n/a') : 'n/a'}</span>
+        <span>Worse tries stopped: {hasMatchingMetrics ? (metrics.regression_count ?? 'n/a') : 'n/a'}</span>
       </div>
       {Object.keys(weights).length > 0 && (
         <div className="tuning-weight-chart">
@@ -794,7 +795,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
               return {
                 game,
                 status: 'pending',
-                message: response?.data?.message || 'Ingestion queued.',
+                message: response?.data?.message || 'Loading past results.',
               };
             }
 
@@ -812,7 +813,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
               return {
                 game,
                 status: 'error',
-                message: response?.data?.message || 'Ingestion failed.',
+                message: response?.data?.message || 'Loading past results failed.',
               };
             }
 
@@ -845,7 +846,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
             return {
               game,
               status: 'error',
-              message: err?.response?.data?.message || err.message || 'Ingestion request failed.',
+              message: err?.response?.data?.message || err.message || 'Loading past results failed.',
             };
           } finally {
             pollCancelled = true;
@@ -881,7 +882,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
             const val = await promise;
             resolvedResults.push(val);
           } catch (err) {
-            resolvedResults.push({ game: undefined, status: 'error', message: err?.message || 'Ingestion task failed.' });
+            resolvedResults.push({ game: undefined, status: 'error', message: err?.message || 'Loading past results failed.' });
           }
         }
 
@@ -927,7 +928,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
     } catch (e) {
       console.error("Error starting ingestion:", e);
       setIngestStatus('error');
-      setIngestErrorMessage(e?.response?.data?.message || e.message || 'Failed to start ingestion.');
+      setIngestErrorMessage(e?.response?.data?.message || e.message || 'Could not start loading past results.');
       setIngestingGame(null);
     }
   }, [selectedGame, games, API_BASE, forceReingest]);
@@ -1108,11 +1109,11 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
 
   const startTrain = useCallback(async () => {
     if (effectiveIngestStatus !== 'completed' || !selectedTrainGame) {
-      alert('Please complete data ingestion first and select a game.');
+      alert('Load past results first, then pick a game.');
       return;
     }
     if (selectedTrainGameStoredDraws <= 0) {
-      alert('Selected training game has no draws. Please run ingestion for that game first.');
+      alert('That game has no saved results yet. Load its past results first.');
       return;
     }
     setTrainStatus('in progress');
@@ -1224,11 +1225,11 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
 
   const startTrainAll = useCallback(async () => {
     if (effectiveIngestStatus !== 'completed') {
-      alert('Please complete data ingestion first.');
+      alert('Load past results first.');
       return;
     }
     if (!gamesWithDraws.length) {
-      alert('No games have draws yet. Run ingestion first.');
+      alert('No games have saved results yet. Load past results first.');
       return;
     }
     setTrainStatus('in progress');
@@ -1419,12 +1420,12 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
 
   const initializationDisplay = useMemo(() => {
     const status = startupStatus.status;
-    if (status === 'completed') return 'Completed';
+    if (status === 'completed') return 'Done';
     if (status === 'ready') return 'Ready';
-    if (status === 'ingesting') return 'In Progress';
-    if (status === 'failed') return 'Failed';
-    if (status === 'pending') return 'Pending';
-    return 'Unknown';
+    if (status === 'ingesting') return 'Loading…';
+    if (status === 'failed') return 'Problem — try again';
+    if (status === 'pending') return 'Waiting to start';
+    return 'Starting up…';
   }, [startupStatus.status]);
 
   const handleCardFocus = (cardKey) => (expanded) => {
@@ -1519,24 +1520,27 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
   const conciergeCard = (
         <div id="section-chat" className={getFocusColClass('chat')}>
           <ExpandableCard
-            title="PocketPro Concierge"
+            title="Ask PocketPro"
+            subtitle="Type a question in plain words"
+            icon="chat"
+            steps={['Type your question in plain words', 'Tap Send', 'Read the answer — it uses real past results']}
             cardKey="chat"
             focusedCard={expandedCard}
             neonBorder={true}
             isActive={chatIsActive}
             metadata={{
-              'Game Context': selectedGame || 'All games',
+              'Game': selectedGame || 'All games',
               'Status': chatIsActive ? 'Responding' : 'Ready',
             }}
             onToggle={handleCardFocus('chat')}
           >
             <p className="mb-3 text-muted">
-              Ask about draws, training, or errors. Toggle RAG for Chroma-grounded answers.
+              Ask about past results, number picks, or anything that looks wrong.
             </p>
             {lastIngest && (
               <div className="chat-ingest-note">
                 <span>
-                  Latest ingest complete
+                  New past results are loaded
                   {lastIngest.game && lastIngest.game !== ALL_GAMES_VALUE
                     ? ` for ${String(lastIngest.game).toUpperCase()}`
                     : ' for all games'}
@@ -1548,11 +1552,11 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
                   onClick={() => setChatPrefill({
                     at: Date.now(),
                     text: lastIngest.game && lastIngest.game !== ALL_GAMES_VALUE
-                      ? `What changed for ${String(lastIngest.game).toUpperCase()} after the latest ingest, and what's hot lately?`
-                      : "What changed after the latest ingest, and what's hot lately?",
+                      ? `What changed for ${String(lastIngest.game).toUpperCase()} after the new results loaded, and what numbers are hot lately?`
+                      : "What changed after the new results loaded, and what numbers are hot lately?",
                   })}
                 >
-                  Ask about the latest ingest
+                  Ask what changed
                 </button>
               </div>
             )}
@@ -1573,8 +1577,32 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
           <p className="magazine-badge">New York Lottery workspace</p>
           <h1>PocketProNYGames Concierge</h1>
           <p className="lead">
-            Ask about Take 5, Pick 3, Powerball, Mega Millions, and the rest of the NY Games slate. RAG grounds answers in ingested draw history.
+            Ask about Take 5, Pick 3, Powerball, Mega Millions, and every other NY game.
+            Answers use the real past winning numbers saved in the app.
+            Picks are ideas to look at — they never change the odds of a draw.
           </p>
+          <div className="guide-next" role="note">
+            <strong>Start here:</strong>{' '}
+            {effectiveIngestStatus !== 'completed'
+              ? 'First load the past results (step 1 below), then teach the app, then look at the number picks.'
+              : isTrained
+                ? 'Past results are loaded and the app has studied them. Tap "See number picks" for ideas, or "Check how picks did" to see the real record.'
+                : 'Past results are loaded. Next, teach the app (step 2 below) so the picks use what it learned.'}
+          </div>
+          <div className="quick-actions" aria-label="Start here">
+            <button type="button" className="quick-action" onClick={() => openSection('chat')}>
+              <SimpleIcon name="chat" size={30} />
+              <span>Ask a question</span>
+            </button>
+            <button type="button" className="quick-action" onClick={() => openSection('predict')}>
+              <SimpleIcon name="ticket" size={30} />
+              <span>See number picks</span>
+            </button>
+            <button type="button" className="quick-action" onClick={() => openSection('roi')}>
+              <SimpleIcon name="check" size={30} />
+              <span>Check how picks did</span>
+            </button>
+          </div>
         </div>
         {conciergeCard}
       </section>
@@ -1596,7 +1624,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
       <div className="container-fluid magazine-tools">
       <div className="card mb-4">
         <div className="card-body">
-          <h4 className="text-neon mb-2">Lottery Data Initialization</h4>
+          <h4 className="text-neon mb-2">Getting the past results ready</h4>
           <p className="mb-0 text-muted">
             Status: {initializationDisplay}
             {startupStatus.total > 0 ? ` (${startupStatus.progress} of ${startupStatus.total} games)` : ''}
@@ -1608,13 +1636,13 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
       </div>
       <WorkflowSummary />
       <div className="mb-4">
-        <h4 className="text-neon">Workflow Status</h4>
+        <h4 className="text-neon">Where things stand</h4>
         <div className="mb-2">
           <ProgressiveProgressBar
             current={effectiveIngestStatus === 'completed' ? 1 : effectiveIngestStatus === 'in progress' ? 0.5 : 0}
             total={1}
             status={effectiveIngestStatus === 'completed' ? 'completed' : effectiveIngestStatus === 'in progress' ? 'active' : effectiveIngestStatus === 'error' ? 'error' : 'idle'}
-            label="1. Ingest Data"
+            label="1. Load past results"
             showMetadata={false}
           />
         </div>
@@ -1623,7 +1651,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
             current={trainProgress}
             total={100}
             status={trainStatus === 'completed' ? 'completed' : trainStatus === 'in progress' ? 'active' : 'idle'}
-            label="2. Train Model"
+            label="2. Teach the app"
             showMetadata={trainStatus === 'in progress'}
             startTime={trainStartTime}
           />
@@ -1633,7 +1661,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
             current={isTrained ? 1 : 0}
             total={1}
             status={isTrained ? 'completed' : 'idle'}
-            label="3. Make Suggestions"
+            label="3. Make number picks"
             showMetadata={false}
           />
         </div>
@@ -1643,27 +1671,30 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
         {/* Data Ingestion Card */}
         <div id="section-ingest" className={getFocusColClass('ingest')}>
           <ExpandableCard
-            title="Data Ingestion"
+            title="Load past results"
+            subtitle="Bring in the real winning numbers"
+            icon="book"
+            steps={['Pick a game', 'Tap Load game data', 'Wait for Done — then teach the app next']}
             cardKey="ingest"
             focusedCard={expandedCard}
             neonBorder={true}
             isActive={effectiveIngestStatus === 'in progress'}
             metadata={selectedGame ? {
               'Selected Game': selectedGame.toUpperCase(),
-              'Current Draws': `${selectedGame === ALL_GAMES_VALUE ? totalStoredDraws : Number(gameContents[selectedGame] || 0)} draws`,
+              'Saved results': `${selectedGame === ALL_GAMES_VALUE ? totalStoredDraws : Number(gameContents[selectedGame] || 0)} draws`,
               'Status': effectiveIngestStatus,
-              'Force Reingest': forceReingest ? 'Enabled' : 'Disabled',
+              'Load again': forceReingest ? 'On' : 'Off',
               ...(ingestErrorMessage ? { 'Error Message': ingestErrorMessage } : {}),
               'API Endpoint': `${API_BASE}/api/ingest`
             } : {}}
             statusBadge={
               <span className={`badge ${effectiveIngestStatus === 'completed' ? 'bg-success' : effectiveIngestStatus === 'in progress' ? 'bg-warning' : effectiveIngestStatus === 'error' ? 'bg-danger' : 'bg-secondary'}`}>
-                {effectiveIngestStatus}
+                {({idle:'Waiting',completed:'Done',error:'Problem','in progress':'Loading…'}[effectiveIngestStatus] || effectiveIngestStatus)}
               </span>
             }
             onToggle={handleCardFocus('ingest')}
           >
-            <p>Fetch and sync lottery data from NY Open Data.</p>
+            <p>Bring in the real past winning numbers from New York's public lottery records.</p>
             <div className="mb-3">
               <label htmlFor="gameSelect" className="form-label text-neon">Select Game</label>
               <GameSelector games={gameSelectorOptions} onGameSelect={setSelectedGame} includeAllOption={true} allOptionValue={ALL_GAMES_VALUE} allOptionLabel="All Games" />
@@ -1678,13 +1709,13 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
                 disabled={ingestStatus === 'in progress'}
               />
               <label className="form-check-label" htmlFor="forceReingestToggle">
-                Force reingest (reload even when draws already exist)
+                Load again even if results are already saved
               </label>
             </div>
             {selectedGame && (
               <div className="alert alert-info">
                 {selectedGame === ALL_GAMES_VALUE ? (
-                  <><strong>ALL GAMES</strong>: Run ingestion sequentially for every available game</>
+                  <><strong>ALL GAMES</strong>: Load past results for every game, one at a time</>
                 ) : (
                   <><strong>{selectedGame.toUpperCase()}</strong>: {gameContents[selectedGame] || 0} draws currently stored</>
                 )}
@@ -1697,7 +1728,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
             >
               {ingestStatus === 'in progress' ? 'Loading game data…' : 'Load game data'}
             </button>
-            {renderCardErrorAlert('Ingestion Error', ingestErrorMessage, 'mt-3 mb-0')}
+            {renderCardErrorAlert('Loading problem', ingestErrorMessage, 'mt-3 mb-0')}
             
             {/* Ingestion Progress Panel */}
             {selectedGame !== ALL_GAMES_VALUE && (
@@ -1710,12 +1741,12 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
 
             {selectedGame === ALL_GAMES_VALUE && Object.keys(allGamesProgress).length > 0 && (
               <div className="mt-3">
-                <h6 className="mb-2">All Games Progress</h6>
+                <h6 className="mb-2">Loading progress — all games</h6>
                 <ProgressiveProgressBar
                   current={allGamesOverallProgressCurrent}
                   total={games.length || 1}
                   status={ingestStatus === 'error' ? 'error' : ingestStatus === 'completed' ? 'completed' : 'active'}
-                  label="Overall All Games Ingestion"
+                  label="Loading all games"
                   showMetadata={true}
                   startTime={ingestStartTime}
                   colorScheme="success"
@@ -1742,7 +1773,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
                       current={progressCurrent}
                       total={progressTotal}
                       status={progressStatus}
-                      label={`Ingest ${game.toUpperCase()}${gameProgress.totalRows ? ` (${gameProgress.totalRows.toLocaleString()} draws)` : ''}`}
+                      label={`Load ${game.toUpperCase()}${gameProgress.totalRows ? ` (${gameProgress.totalRows.toLocaleString()} draws)` : ''}`}
                       labelColor={getGameLabelColor(gameColorScheme)}
                       showMetadata={true}
                       startTime={ingestStartTime}
@@ -1758,7 +1789,10 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
         {/* Model Training Card */}
         <div id="section-train" className={getFocusColClass('train')}>
           <ExpandableCard
-            title="Model Training"
+            title="Teach the app"
+            subtitle="The app studies past results"
+            icon="chart"
+            steps={['Pick a game with loaded results', 'Tap Teach the app', 'Wait for it to finish — then see number picks']}
             cardKey="train"
             focusedCard={expandedCard}
             neonBorder={true}
@@ -1766,15 +1800,15 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
             metadata={{
               'Model Type': trainingModelTypeLabel || BASE_MODEL_TYPE,
               'Test Size': formatTrainSizePercent(trainParams.testSize),
-              'N Estimators': normalizeNEstimators(trainParams.nEstimators),
-              'Max Depth': normalizeMaxDepth(trainParams.maxDepth),
-              'Max Iterations': normalizeMaxIterations(trainParams.maxIterations),
+              'How many tries': normalizeNEstimators(trainParams.nEstimators),
+              'How deep it looks': normalizeMaxDepth(trainParams.maxDepth),
+              'Most rounds': normalizeMaxIterations(trainParams.maxIterations),
               'Target Accuracy': `${((trainParams.targetAccuracy ?? 0.90) * 100).toFixed(0)}%`,
               'Effective Target': `${(effectiveTrainingTarget * 100).toFixed(1)}%`,
               ...(trainIncremental?.highest_accuracy != null
                 ? { 'Prior Highest': `${(Number(trainIncremental.highest_accuracy) * 100).toFixed(2)}%` }
                 : {}),
-              'Random State': trainParams.randomState,
+              'Shuffle number': trainParams.randomState,
               'Ready Games': trainingReadyGames.length,
               'Games Needing Training': gamesWithUntrainedData.length,
               ...(selectedTrainData
@@ -1787,7 +1821,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
             statusBadge={
               <>
                 {gamesWithUntrainedData.length > 0 && (
-                  <span className="badge bg-warning text-dark" title="Games with ingested data not yet reflected in the latest model">
+                  <span className="badge bg-warning text-dark" title="These games have new results the app has not studied yet">
                     {gamesWithUntrainedData.length} untrained
                   </span>
                 )}
@@ -1816,7 +1850,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
 
             {gamesWithUntrainedData.length > 0 && (
               <div className="training-data-summary mb-3">
-                <div className="small text-neon mb-2">Games with untrained ingested data</div>
+                <div className="small text-neon mb-2">Games with new results the app has not studied yet</div>
                 <div className="d-flex flex-wrap gap-2">
                   {gamesWithUntrainedData.map((game) => {
                     const data = trainDataByGame[game] || {};
@@ -1855,7 +1889,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
             )}
 
             <div className="mb-3">
-              <label htmlFor="trainGameSelect" className="form-label text-neon">Game for Training</label>
+              <label htmlFor="trainGameSelect" className="form-label text-neon">Pick a game to teach</label>
               <select
                 id="trainGameSelect"
                 className="form-select"
@@ -1882,7 +1916,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
             </div>
 
             <div className="mb-3">
-              <label htmlFor="readyGamesSelect" className="form-label text-neon">Games Ready for Experiments</label>
+              <label htmlFor="readyGamesSelect" className="form-label text-neon">Games ready to teach</label>
               <select
                 id="readyGamesSelect"
                 className="form-select"
@@ -1898,7 +1932,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
             </div>
 
             <div className="mb-3">
-              <label htmlFor="trainingExperimentSelect" className="form-label text-neon">Completed Training Experiments</label>
+              <label htmlFor="trainingExperimentSelect" className="form-label text-neon">Past teaching runs</label>
               <select
                 id="trainingExperimentSelect"
                 className="form-select"
@@ -1931,10 +1965,10 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
             
             {/* Training Parameters */}
             <div className="mb-3 training-params-panel">
-              <h6 className="mb-2">Training Parameters</h6>
+              <h6 className="mb-2">Teaching settings</h6>
               <div className="row g-2">
                 <div className="col-md-6">
-                  <label className="form-label small" title="Fraction of draws used for training (10–50%)">Train Split (%)</label>
+                  <label className="form-label small" title="Share of past draws the app studies (10–50%)">Share to study (%)</label>
                   <input 
                     type="number" 
                     className="form-control form-control-sm"
@@ -1950,7 +1984,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
                   />
                 </div>
                 <div className="col-md-6">
-                  <label className="form-label small">N Estimators</label>
+                  <label className="form-label small">How many tries</label>
                   <input 
                     type="number" 
                     className="form-control form-control-sm"
@@ -1966,7 +2000,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
                   />
                 </div>
                 <div className="col-md-6">
-                  <label className="form-label small">Max Depth</label>
+                  <label className="form-label small">How deep it looks</label>
                   <input 
                     type="number" 
                     className="form-control form-control-sm"
@@ -1982,7 +2016,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
                   />
                 </div>
                 <div className="col-md-6">
-                  <label className="form-label small">Max Iterations</label>
+                  <label className="form-label small">Most rounds</label>
                   <input
                     type="number"
                     className="form-control form-control-sm"
@@ -2011,7 +2045,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
                   />
                 </div>
                 <div className="col-md-6">
-                  <label className="form-label small">Random State</label>
+                  <label className="form-label small">Shuffle number</label>
                   <input 
                     type="number" 
                     className="form-control form-control-sm"
@@ -2056,7 +2090,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
                       onChange={(e) => setTrainParams({ ...trainParams, autoTune: e.target.checked })}
                       disabled={trainStatus === 'in progress'}
                     />
-                    <label className="form-check-label small" htmlFor="autoTuneCheck">Auto-tune train split</label>
+                    <label className="form-check-label small" htmlFor="autoTuneCheck">Pick the best share for me</label>
                   </div>
                 </div>
               </div>
@@ -2125,15 +2159,15 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
                 </div>
               </div>
             )}
-            <WorkflowChart flow="train" game={chartTrainGame} active={trainStatus === 'in progress'} refreshMs={15000} title="Live training · matplotlib" testId="workflow-chart-train" />
-            <TrainingChart game={chartTrainGame} active={trainStatus === 'in progress'} refreshMs={15000} title="Training overfit check · matplotlib" testId="training-chart-train" />
+            <WorkflowChart flow="train" game={chartTrainGame} active={trainStatus === 'in progress'} refreshMs={15000} title="Teaching chart" testId="workflow-chart-train" />
+            <TrainingChart game={chartTrainGame} active={trainStatus === 'in progress'} refreshMs={15000} title="Memorizing check" testId="training-chart-train" />
             <div className="d-flex flex-wrap gap-2">
             <button 
               className="btn btn-success" 
               onClick={startTrain} 
               disabled={trainStatus === 'in progress' || effectiveIngestStatus !== 'completed' || !selectedTrainGame || selectedTrainGameStoredDraws <= 0}
             >
-              {trainStatus === 'in progress' ? 'Training...' : 'Start Training'}
+              {trainStatus === 'in progress' ? 'Teaching…' : 'Teach the app'}
             </button>
             <button
               type="button"
@@ -2141,24 +2175,27 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
               onClick={startTrainAll}
               disabled={trainStatus === 'in progress' || effectiveIngestStatus !== 'completed' || gamesWithDraws.length === 0}
             >
-              {trainStatus === 'in progress' ? 'Training...' : `Train All (${gamesWithDraws.length})`}
+              {trainStatus === 'in progress' ? 'Teaching…' : `Teach all games (${gamesWithDraws.length})`}
             </button>
             </div>
-            {renderCardErrorAlert('Training Error', trainErrorMessage, 'mt-3 mb-0')}
+            {renderCardErrorAlert('Teaching problem', trainErrorMessage, 'mt-3 mb-0')}
           </ExpandableCard>
         </div>
 
         {/* Suggestion Tuning */}
         <div id="section-tuning" className={getFocusColClass('tuning')}>
           <ExpandableCard
-            title="Suggestion Tuning"
+            title="Adjust the picks"
+            subtitle="Try settings and keep what works best"
+            icon="sliders"
+            steps={['Pick a game', 'Tap Adjust the picks', 'The app keeps the settings that did best']}
             cardKey="tuning"
             focusedCard={expandedCard}
             neonBorder={true}
             metadata={{
               'Status': tuningStatus.status || 'idle',
-              'Selected Scope': selectedTuningGame === ALL_GAMES_VALUE ? 'All games' : (selectedTuningGame || selectedGame || 'All games'),
-              'Tuning Graph': tuningStatus.games_total > 0
+              'Game': selectedTuningGame === ALL_GAMES_VALUE ? 'All games' : (selectedTuningGame || selectedGame || 'All games'),
+              'Games done': tuningStatus.games_total > 0
                 ? `${Number(tuningStatus.games_completed || 0)}/${Number(tuningStatus.games_total || 0)}`
                 : 'n/a',
               'Assistant': tuningStatus.assistant?.label
@@ -2170,7 +2207,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
               'Vs previous run': Number.isFinite(Number(tuningStatus.progress?.delta_percent ?? tuningStatus.last_run?.delta_percent))
                 ? formatAccuracyDelta(tuningStatus.progress?.delta_percent ?? tuningStatus.last_run?.delta_percent)
                 : 'n/a',
-              'Regressions blocked': Number.isFinite(Number(tuningStatus.tuning_metrics?.regression_count))
+              'Worse tries stopped': Number.isFinite(Number(tuningStatus.tuning_metrics?.regression_count))
                 ? Number(tuningStatus.tuning_metrics.regression_count)
                 : 'n/a',
               ...(tuningErrorMessage ? { 'Error Message': tuningErrorMessage } : {}),
@@ -2183,7 +2220,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
             onToggle={handleCardFocus('tuning')}
           >
             <p className="mb-3 text-muted">
-              The tuning assistant starts with baseline settings, then tries aggressive and stable mixes only if baseline does not already raise the held accuracy floor. It keeps the mix that raises validated accuracy and restores weights when a trial regresses.
+              The app tries a few settings and keeps the mix that did best on past draws it had not seen. If a try does worse, it goes back to the old settings.
             </p>
             <TuningTelemetryGraph
               status={tuningStatus}
@@ -2194,7 +2231,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
             <TuningMetricsChart status={tuningStatus} selectedGame={selectedTuningGame} />
             <TuningValidationLedger status={tuningStatus} selectedGame={selectedTuningGame} />
             <div className="mb-3">
-              <label htmlFor="tuningGameSelect" className="form-label text-neon">Game for tuning</label>
+              <label htmlFor="tuningGameSelect" className="form-label text-neon">Pick a game to adjust</label>
               <select
                 id="tuningGameSelect"
                 className="form-select"
@@ -2214,14 +2251,14 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
                 onClick={() => startSuggestionTuning(selectedTuningGame)}
                 disabled={tuningStatus.status === 'running' || games.length === 0}
               >
-                {tuningStatus.status === 'running' ? 'Tuning...' : 'Run Tuning'}
+                {tuningStatus.status === 'running' ? 'Adjusting…' : 'Adjust the picks'}
               </button>
               <button
                 className="btn btn-outline-light"
                 onClick={() => startSuggestionTuning(ALL_GAMES_VALUE)}
                 disabled={tuningStatus.status === 'running' || games.length === 0}
               >
-                Tune All Games
+                Adjust all games
               </button>
             </div>
             {(tuningStatus.status === 'running' || tuningStatus.progress?.message) && (
@@ -2233,22 +2270,25 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
                 )}
               </div>
             )}
-            {renderCardErrorAlert('Tuning Error', tuningErrorMessage, 'mt-3 mb-0')}
+            {renderCardErrorAlert('Adjusting problem', tuningErrorMessage, 'mt-3 mb-0')}
           </ExpandableCard>
         </div>
 
         {/* Suggestion Panel */}
         <div id="section-predict" className={getFocusColClass('predict')}>
           <ExpandableCard
-            title="Suggestions"
+            title="Number picks"
+            subtitle="Ideas for the next draw"
+            icon="ticket"
+            steps={['Pick a game', 'Tap to get picks', 'Picks are ideas — odds never change']}
             cardKey="predict"
             focusedCard={expandedCard}
             neonBorder={true}
             metadata={{
               'Status': games.length > 0
-                ? (isTrained ? 'Ready (RF + statistical)' : 'Ready (statistical fallback)')
+                ? (isTrained ? 'Ready' : 'Ready (simple number counts)')
                 : 'No games loaded',
-              'Experiments': experiments.length
+              'Past teaching runs': experiments.length
             }}
             onToggle={handleCardFocus('predict')}
           >
@@ -2260,7 +2300,10 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
         {/* Odds, ROI and model check */}
         <div id="section-roi" className={getFocusColClass('roi')}>
           <ExpandableCard
-            title="Odds, ROI & Model Check"
+            title="How picks did"
+            subtitle="Real wins, real cost, plain odds"
+            icon="check"
+            steps={['Pick what to check', 'Tap the check button', 'See real wins, cost, and plain odds']}
             cardKey="roi"
             focusedCard={expandedCard}
             neonBorder={true}
@@ -2275,13 +2318,16 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
         {/* Game Summary */}
         <div id="section-games" className={getFocusColClass('games')}>
           <ExpandableCard
-            title="Game Contents"
+            title="Games and saved results"
+            subtitle="What is saved for each game"
+            icon="list"
+            steps={['Find your game', 'See how many past results are saved', 'Nothing to do here — this is for looking']}
             cardKey="games"
             focusedCard={expandedCard}
             neonBorder={true}
             metadata={{
-              'Total Games': games.length,
-              'Total Draws': Object.values(gameContents).reduce((a, b) => a + b, 0),
+              'Games': games.length,
+              'Saved results': Object.values(gameContents).reduce((a, b) => a + b, 0),
               ...(gameContentsErrorMessage ? { 'Error Message': gameContentsErrorMessage } : {})
             }}
             onToggle={handleCardFocus('games')}
@@ -2294,7 +2340,10 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
         {/* ChromaDB Status */}
         <div id="section-chroma" className={getFocusColClass('chroma')}>
           <ExpandableCard
-            title="ChromaDB Collections"
+            title="Saved data"
+            subtitle="Where past results are stored"
+            icon="folder"
+            steps={['See where past results are stored', 'If a game is empty, load its results first', 'Nothing to change here']}
             cardKey="chroma"
             focusedCard={expandedCard}
             neonBorder={true}
@@ -2311,12 +2360,15 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
         {/* Experiments */}
         <div id="section-experiments" className={getFocusColClass('experiments')}>
           <ExpandableCard
-            title="Training Experiments"
+            title="Past teaching runs"
+            subtitle="What was tried before"
+            icon="clipboard"
+            steps={['Look at past teaching runs', 'Newer runs are at the top', 'Nothing to do here — this is the record']}
             cardKey="experiments"
             focusedCard={expandedCard}
             neonBorder={true}
             metadata={{
-              'Total Experiments': experiments.length,
+              'Past runs': experiments.length,
               'Last Updated': new Date().toLocaleString(),
               ...(experimentsErrorMessage ? { 'Error Message': experimentsErrorMessage } : {})
             }}

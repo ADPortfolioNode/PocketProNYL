@@ -48,7 +48,7 @@ export default function TrainingChart({ game, refreshMs = 15000, active = false,
         <img src={displayedSrc} alt="Training validation/holdout gap chart" />
       ) : (
         <div className="workflow-chart__placeholder" role="status">
-          {failed ? 'Chart image retrying…' : 'Loading live chart…'}
+          {failed ? 'Chart is still loading…' : 'Loading chart…'}
         </div>
       )}
     </figure>

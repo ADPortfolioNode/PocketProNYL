@@ -104,7 +104,7 @@ export default function PredictionPanel({ games = [], disabled = false }) {
 
       const failedCount = normalized.filter((item) => item.status === 'error').length;
       if (failedCount === normalized.length) {
-        setAllError('All game suggestions failed. Check backend status and trained models.');
+        setAllError('Picks did not load. Make sure the app is running and past results are loaded.');
       } else if (failedCount > 0) {
         setAllError(`${failedCount} game suggestion(s) failed. Showing successful results.`);
       }
@@ -119,7 +119,7 @@ export default function PredictionPanel({ games = [], disabled = false }) {
     <>
       {disabled ? (
         <div className="alert alert-warning mb-0">
-          <strong>Suggestion unavailable:</strong> Load game draw history first (run ingestion), then try again.
+          <strong>Suggestion unavailable:</strong> Load past results first, then try again.
         </div>
       ) : games.length > 0 ? (
         <>
@@ -132,7 +132,7 @@ export default function PredictionPanel({ games = [], disabled = false }) {
 
           {selectedGame === ALL_GAMES_VALUE ? (
             <div className="card p-3 mb-3">
-              <h5>Suggestions for All Games</h5>
+              <h5>Number picks for all games</h5>
               <p>Runs one batch suggestion request for every game (processed sequentially on the server).</p>
               <div className="input-group mb-2">
                 <input
@@ -148,7 +148,7 @@ export default function PredictionPanel({ games = [], disabled = false }) {
                 </button>
               </div>
 
-              <WorkflowChart flow="predict" active={loadingAll} refreshMs={15000} title="Live suggestions · matplotlib" testId="workflow-chart-predict" />
+              <WorkflowChart flow="predict" active={loadingAll} refreshMs={15000} title="Picks chart" testId="workflow-chart-predict" />
 
               {loadingAll && (
                 <CandyStripeProgress status="in_progress" value={null} detail="Building suggestions for every game…" testId="predict-all-progress" />

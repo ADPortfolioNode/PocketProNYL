@@ -41,14 +41,14 @@ function EvRanking() {
   })).data);
   return (
     <div className="mb-3" data-testid="ev-ranking">
-      <h6>Game EV ranking</h6>
-      <p className="insight-muted mb-2">Expected return per $1 from published odds and prizes (before taxes, ignoring jackpot splits).</p>
+      <h6>Which game pays back most?</h6>
+      <p className="insight-muted mb-2">For each $1 ticket, about how much comes back on average, using the published odds and prizes. Taxes and split jackpots are not counted.</p>
       <div className="d-flex gap-2 flex-wrap mb-2">
         <input className="form-control" style={{ maxWidth: 360 }} placeholder="Optional jackpot cash: powerball:267000000"
           value={jackpots} onChange={(e) => setJackpots(e.target.value)} aria-label="Jackpot cash values" />
         <button type="button" className="insight-btn" onClick={load} disabled={state.loading}>Rank games</button>
       </div>
-      <Busy state={state} label="Computing expected value per dollar…" onRetry={load} />
+      <Busy state={state} label="Working out payback per dollar…" onRetry={load} />
       {state.data && !state.loading && (
         <table className="insight-table">
           <thead><tr><th>#</th><th>Game</th><th>EV per $1</th><th>Expected loss per $1</th><th>Notes</th></tr></thead>
@@ -84,8 +84,8 @@ function SplitRisk({ games }) {
   }, { timeout: 30000 })).data);
   return (
     <div className="mb-3" data-testid="split-risk">
-      <h6>Prize-sharing risk</h6>
-      <p className="insight-muted mb-2">For shared (pari-mutuel) prizes, avoiding popular picks such as birthdays and patterns reduces how many winners you might split with. It does not change your odds of winning.</p>
+      <h6>Sharing a prize</h6>
+      <p className="insight-muted mb-2">Some prizes are split between winners. Avoiding popular picks like birthdays means fewer people to split with. It does not change your chance of winning.</p>
       <div className="d-flex gap-2 flex-wrap mb-2">
         <select className="form-select" style={{ maxWidth: 180 }} value={game} onChange={(e) => setGame(e.target.value)} aria-label="Game">
           {games.map((g) => <option key={g} value={g}>{g}</option>)}
@@ -118,14 +118,14 @@ function WheelBuilder({ games }) {
   }, { timeout: 60000 })).data);
   return (
     <div className="mb-3" data-testid="wheel-builder">
-      <h6>Wheel builder</h6>
+      <h6>Spread numbers over tickets</h6>
       <p className="insight-muted mb-2">Spreads up to 15 numbers over several tickets with a checked guarantee. More tickets cost more; each ticket's odds stay the same.</p>
       <div className="d-flex gap-2 flex-wrap mb-2 align-items-center">
-        <select className="form-select" style={{ maxWidth: 160 }} value={game} onChange={(e) => setGame(e.target.value)} aria-label="Wheel game">
+        <select className="form-select" style={{ maxWidth: 160 }} value={game} onChange={(e) => setGame(e.target.value)} aria-label="Game for spreading numbers">
           {uniqueGames.map((g) => <option key={g} value={g}>{g}</option>)}
         </select>
-        <input className="form-control" style={{ maxWidth: 260 }} placeholder="Pool, e.g. 3 8 12 19 24 27 33 36" value={pool}
-          onChange={(e) => setPool(e.target.value)} aria-label="Wheel pool" />
+        <input className="form-control" style={{ maxWidth: 260 }} placeholder="Your numbers, e.g. 3 8 12 19 24 27 33 36" value={pool}
+          onChange={(e) => setPool(e.target.value)} aria-label="Your numbers" />
         <span className="insight-muted">at least</span>
         <input type="number" min="1" className="form-control" style={{ maxWidth: 70 }} value={guarantee} onChange={(e) => setGuarantee(e.target.value)} aria-label="Guaranteed matches" />
         <span className="insight-muted">if</span>
@@ -158,9 +158,9 @@ function Bankroll({ games }) {
   });
   return (
     <div className="mb-3" data-testid="bankroll">
-      <h6>Bankroll</h6>
+      <h6>Money spent and won</h6>
       <div className="d-flex gap-2 flex-wrap mb-2">
-        <select className="form-select" style={{ maxWidth: 160 }} value={game} onChange={(e) => setGame(e.target.value)} aria-label="Bankroll game">
+        <select className="form-select" style={{ maxWidth: 160 }} value={game} onChange={(e) => setGame(e.target.value)} aria-label="Game for money record">
           {games.map((g) => <option key={g} value={g}>{g}</option>)}
         </select>
         <input type="number" min="0" step="0.01" className="form-control" style={{ maxWidth: 120 }} placeholder="Spent $" value={stake} onChange={(e) => setStake(e.target.value)} aria-label="Spent" />
@@ -168,7 +168,7 @@ function Bankroll({ games }) {
         <button type="button" className="insight-btn" onClick={add} disabled={state.loading || !stake}>Add</button>
         <button type="button" className="insight-btn" onClick={load} disabled={state.loading}>Show totals</button>
       </div>
-      <Busy state={state} label="Loading bankroll…" onRetry={load} />
+      <Busy state={state} label="Loading your money record…" onRetry={load} />
       {state.data && !state.loading && (
         <div>
           <div>Spent {money(state.data.total_staked)} · Won {money(state.data.total_won)} · Net {money(state.data.net)}</div>
@@ -212,10 +212,10 @@ function ModelCheck({ games }) {
   const result = job?.job?.result;
   return (
     <div className="mb-3" data-testid="model-check">
-      <h6>Chained ensemble check</h6>
-      <p className="insight-muted mb-2">Tests the chained ensemble against the current model on recent draws it never trained on. It replaces the current model only if it wins on both validation and the untouched holdout.</p>
+      <h6>Is the new way better?</h6>
+      <p className="insight-muted mb-2">Puts the new way head-to-head with the current way on recent draws neither one studied. The new way takes over only if it clearly wins.</p>
       <div className="d-flex gap-2 flex-wrap mb-2">
-        <select className="form-select" style={{ maxWidth: 160 }} value={game} onChange={(e) => setGame(e.target.value)} aria-label="Model check game">
+        <select className="form-select" style={{ maxWidth: 160 }} value={game} onChange={(e) => setGame(e.target.value)} aria-label="Game to check">
           {games.map((g) => <option key={g} value={g}>{g}</option>)}
         </select>
         <button type="button" className="insight-btn" onClick={start} disabled={status === 'running'}>Run check</button>
@@ -229,7 +229,7 @@ function ModelCheck({ games }) {
           <div><strong>{result.promoted ? 'Promoted' : 'Not promoted'}</strong>: {result.decision_reason}</div>
           {result.holdout && (
             <div className="insight-muted">
-              Holdout mean hits: chained {result.holdout.chained?.mean_hits} vs current {result.holdout.incumbent?.mean_hits} (random {result.holdout.chained?.random_baseline_mean_hits}), p = {result.holdout.paired_permutation_p_value}
+              On draws neither studied, average matches: new way {result.holdout.chained?.mean_hits} vs current way {result.holdout.incumbent?.mean_hits} (pure luck {result.holdout.chained?.random_baseline_mean_hits}), p = {result.holdout.paired_permutation_p_value}
             </div>
           )}
         </div>
@@ -243,7 +243,7 @@ export default function RoiPanel({ games = [] }) {
     <div className="insight-panel" data-testid="roi-panel">
       <div className="insight-disclaimer mt-0 mb-3" role="note"><strong>{ODDS_STATEMENT}</strong></div>
       {games.length === 0 ? (
-        <p className="insight-muted mb-0">Load game history first.</p>
+        <p className="insight-muted mb-0">Load past results first (step 1 above), then come back here.</p>
       ) : (
         <>
           <EvRanking />

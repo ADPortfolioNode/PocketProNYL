@@ -57,7 +57,7 @@ function buildGreeting(selectedGame) {
   return (
     `Hi — I'm PocketPro Concierge. Ask about draws, training, suggestions, tuning, or errors`
     + (key ? ` for **${label}**` : '')
-    + `. Toggle RAG to ground answers in Chroma history.`
+    + `. Turn on saved-results answers to use the real past numbers.`
   );
 }
 
@@ -120,19 +120,19 @@ function RagProcessSteps({ trace, live = false }) {
   if (!trace) return null;
   const steps = [];
   if (trace.tool) {
-    steps.push({ state: live ? 'active' : 'done', text: 'Tool action — no RAG retrieval' });
+    steps.push({ state: live ? 'active' : 'done', text: 'Did that for you in the app' });
   } else if (!trace.ragEnabled) {
-    steps.push({ state: live ? 'active' : 'done', text: 'RAG OFF — answering without retrieval' });
+    steps.push({ state: live ? 'active' : 'done', text: 'Saved results OFF — answering from general know-how' });
   } else if (live) {
     steps.push({ state: 'done', text: 'Question received' });
-    steps.push({ state: 'active', text: `Retrieving from Chroma draw history (${trace.scope || 'All games'})` });
-    steps.push({ state: 'pending', text: 'Generating answer' });
+    steps.push({ state: 'active', text: `Looking through saved past results (${trace.scope || 'All games'})` });
+    steps.push({ state: 'pending', text: 'Writing your answer' });
   } else if (trace.retrieval === 'failed') {
-    steps.push({ state: 'failed', text: 'Retrieval failed — answer is not Chroma-grounded' });
+    steps.push({ state: 'failed', text: 'Could not check saved results — treat this answer with care' });
   } else if (trace.retrieval === 'skipped') {
-    steps.push({ state: 'done', text: 'No retrieval run for this answer' });
+    steps.push({ state: 'done', text: 'Answered without checking saved results' });
   } else if (trace.sources_count > 0) {
-    steps.push({ state: 'done', text: `Retrieved ${trace.sources_count} chunk${trace.sources_count === 1 ? '' : 's'} from ${trace.scope || 'All games'}` });
+    steps.push({ state: 'done', text: `Found ${trace.sources_count} matching past result${trace.sources_count === 1 ? '' : 's'} in ${trace.scope || 'All games'}` });
   } else {
     steps.push({ state: 'warn', text: `No chunks returned for ${trace.scope || 'All games'} — answer is not Chroma-grounded` });
   }
@@ -146,8 +146,8 @@ function RagProcessSteps({ trace, live = false }) {
   }
   const mark = (state) => (state === 'done' ? '✓' : state === 'failed' ? '✕' : state === 'warn' ? '!' : state === 'active' ? '…' : '○');
   return (
-    <div className="rag-process" aria-label="RAG process">
-      <div className="rag-process-title">{live ? 'RAG process — running' : 'RAG process'}</div>
+    <div className="rag-process" aria-label="How the answer was found">
+      <div className="rag-process-title">{live ? 'Finding your answer…' : 'How the answer was found'}</div>
       <ul className="rag-process-steps">
         {steps.map((step, i) => (
           <li key={i} className={`rag-process-step ${step.state}`}>
@@ -331,12 +331,12 @@ const ChatPanelRAG = ({ game = null, isExpanded = false, onActivityChange = null
     <div className={panelClassName}>
       <div className="chat-header-rag">
         <div className="chat-header-left">
-          <h3>Concierge</h3>
+          <h3>Ask PocketPro</h3>
           {game && <span className="chat-game-badge">{String(game).toUpperCase()}</span>}
         </div>
         <div className="chat-header-right">
           <label className="chat-select-label" htmlFor="chat-lm-provider">
-            Model
+            Helper
             <select
               id="chat-lm-provider"
               className="chat-select"
@@ -357,7 +357,7 @@ const ChatPanelRAG = ({ game = null, isExpanded = false, onActivityChange = null
               disabled={isLoading}
             />
             <span className={`toggle-label ${useRag ? 'active' : ''}`}>
-              RAG {useRag ? 'ON' : 'OFF'}
+              Saved results {useRag ? 'ON' : 'OFF'}
             </span>
           </label>
           <button
@@ -462,7 +462,7 @@ const ChatPanelRAG = ({ game = null, isExpanded = false, onActivityChange = null
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder={useRag ? 'Ask about lottery data or workflow issues…' : 'Ask anything…'}
+            placeholder={useRag ? 'Ask about past results or number picks…' : 'Ask anything…'}
             disabled={isLoading}
             className="chat-input-rag"
             aria-label="Chat message input"

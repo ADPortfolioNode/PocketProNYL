@@ -178,7 +178,7 @@ export default function Dashboard() {
     <div className="dashboard">
       {/* Header with Game Selector */}
       <div className="dashboard-header">
-        <h1>Lottery Data Pipeline</h1>
+        <h1>NY Games past results</h1>
         <div className="game-selector-wrapper">
           <label htmlFor="game-select" className="label">Select Game:</label>
           <select
@@ -213,14 +213,14 @@ export default function Dashboard() {
         {/* Control Panel */}
         <div className="card">
           <div className="card-header">
-            <h3>Data Pipeline Control</h3>
+            <h3>Load and teach</h3>
             <span className={`badge badge-${ingestStatus === 'completed' ? 'success' : ingestStatus === 'error' ? 'error' : 'info'}`}>
               {ingestStatus.charAt(0).toUpperCase() + ingestStatus.slice(1)}
             </span>
           </div>
           <div className="card-body">
             <div className="form-group">
-              <label htmlFor="ingest-game" className="label">Game for Ingestion:</label>
+              <label htmlFor="ingest-game" className="label">Game to load:</label>
               <select
                 id="ingest-game"
                 value={selectedForIngest}
@@ -245,7 +245,7 @@ export default function Dashboard() {
                     Loading game data…
                   </>
                 ) : (
-                  'Start Ingestion'
+                  'Load past results'
                 )}
               </button>
             </div>
@@ -262,7 +262,7 @@ export default function Dashboard() {
                     Training...
                   </>
                 ) : (
-                  `Train Model for ${selectedGame.toUpperCase()}`
+                  `Teach the app: ${selectedGame.toUpperCase()}`
                 )}
               </button>
             </div>
@@ -300,7 +300,7 @@ export default function Dashboard() {
       <div className="dashboard-grid grid-cols-1">
         <div className="card">
           <div className="card-header">
-            <h3>ChromaDB Status</h3>
+            <h3>Saved data</h3>
           </div>
           <div className="card-body">
             <ChromaStatusPanel />
@@ -322,7 +322,7 @@ export default function Dashboard() {
         {selectedGame && (
           <div className="card">
             <div className="card-header">
-              <h3>Chat Assistant</h3>
+              <h3>Ask PocketPro</h3>
             </div>
             <div className="card-body">
               <ChatPanel />

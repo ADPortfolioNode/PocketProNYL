@@ -85,7 +85,7 @@ export default function GameSummaryPanel({ games, refreshKey = 0, initialSummari
 
   return (
     <div className="card p-3 mb-3">
-      <h5>Game Contents</h5>
+      <h5>Saved results by game</h5>
       {loading && (
         <div className="mb-2">
           <CandyStripeProgress status="in_progress" value={null} detail="Loading game contents…" testId="games-progress" />

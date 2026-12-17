@@ -104,7 +104,7 @@ describe('<WorkflowChart />', () => {
     const { el, root } = renderChart({ active: false });
     expect(el.querySelector('[data-testid="workflow-chart-pipeline"]')).not.toBeNull();
     expect(el.querySelector('img')).toBeNull();
-    expect(el.textContent).toContain('retrying');
+    expect(el.textContent).toContain('still loading');
     act(() => root.unmount());
   });
 
