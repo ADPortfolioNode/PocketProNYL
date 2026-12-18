@@ -25,8 +25,8 @@ elif command -v docker &> /dev/null && docker compose version &> /dev/null; then
     docker compose down -v
 fi
 
-echo "Pruning unused Docker resources..."
-docker system prune -f
+# No global prune: reset wipes only this app's own stack and volumes,
+# never another app's containers, images, or data.
 
 echo "✓ All data has been cleared. You can now run './start.sh --build' for a completely fresh start."
 echo "Initiating full build and data refresh..."

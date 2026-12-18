@@ -1,6 +1,6 @@
 # PocketProNYGames local stack
 # Publish on 0.0.0.0 so Docker Desktop (Windows/WSL2) creates a real host listener.
-# Host ports: FRONTEND_PORT (default 3002) and BACKEND_PORT (default 5002);
+# Host ports: FRONTEND_PORT (default 3002), BACKEND_PORT (default 5002), CHROMA_PORT (default 8001);
 # legacy FRONTEND_HOST_PORT/BACKEND_HOST_PORT still work. Container ports stay 80/5000.
 # Run published GHCR images instead of building: see docker-compose.ghcr.yml / DEPLOY.md.
 
@@ -94,7 +94,7 @@ services:
       - IS_PERSISTENT=TRUE
       - ANONYMIZED_TELEMETRY=FALSE
     ports:
-      - "${DOCKER_BIND_HOST:-0.0.0.0}:${CHROMA_HOST_PORT:-8001}:8000"
+      - "${DOCKER_BIND_HOST:-0.0.0.0}:${CHROMA_PORT:-${CHROMA_HOST_PORT:-8001}}:8000"
     volumes:
       - chroma_data:/chroma/chroma
     healthcheck:

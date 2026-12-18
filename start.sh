@@ -10,7 +10,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Performs a safe reset and robust startup for development.
 # Usage: ./start.sh [--build] [--down] [--reset] [--test]
 #   --build  : Force a rebuild of the docker images (--no-cache).
-#   --down   : Stop and remove containers, networks, and volumes.
+#   --down   : Stop this app only. Saved data is kept (see --reset to wipe).
 #   --reset  : Wipe volumes and rebuild.
 #   --test   : Monitored startup plus production_test.ps1.
 
@@ -123,23 +123,37 @@ wait_for_service() {
     return 1
 }
 
-wait_for_http_service() {
-    local svc_name="$1"
-    local url="$2"
-    local max_checks=${3:-30}
-    local interval=${4:-3}
+# Identity check: before we say "ready" (or trigger startup work), prove
+# the servers answering on our ports are PocketProNYGames itself — not
+# some other app that happened to be listening there. The backend must
+# answer its own startup-status shape and the web page must carry the
+# PocketProNYGames title.
+verify_app_identity() {
+    local frontend_url="http://${BIND_HOST_FOR_CURL}:${FRONTEND_PORT}"
+    local backend_url="http://${BIND_HOST_FOR_CURL}:${BACKEND_PORT}"
+    local max_checks=${1:-40}
+    local interval=3
+    local i backend_body frontend_body
 
-    echo "Waiting for ${svc_name} to be accessible at ${url} (timeout ${max_checks}*${interval}s)..."
+    if ! command -v curl >/dev/null 2>&1; then
+        echo "PocketProNYGames could not check that the right app answered, because 'curl' is not available. It will not guess — install curl, then run ./start.sh again." >&2
+        return 1
+    fi
+
+    echo "Checking that PocketProNYGames itself is answering..."
     for i in $(seq 1 "${max_checks}"); do
-        if curl -s -f --max-time ${interval} "${url}" >/dev/null; then
-            echo "✓ ${svc_name} is accessible."
+        backend_body=$(curl -s --max-time 5 "${backend_url}/api/startup_status" 2>/dev/null || true)
+        frontend_body=$(curl -s --max-time 5 "${frontend_url}/" 2>/dev/null || true)
+        if echo "${backend_body}" | grep -q '"games"' \
+            && echo "${frontend_body}" | grep -q '<title>PocketProNYGames</title>'; then
+            echo "✓ Checked: PocketProNYGames is answering at ${frontend_url}"
             return 0
         fi
-        echo "  ... ${svc_name} not ready yet (attempt ${i}/${max_checks}). Retrying in ${interval}s."
-        sleep ${interval}
+        echo "  ... not answering as PocketProNYGames yet (check ${i}/${max_checks}). Waiting ${interval}s."
+        sleep "${interval}"
     done
 
-    echo "✗ ERROR: Timed out waiting for ${svc_name} to become accessible at ${url}." >&2
+    echo "PocketProNYGames did not answer as itself at ${frontend_url} (web page) and ${backend_url} (app data), so it is not ready. Nothing else was stopped. Check the logs: ${COMPOSE_CMD} logs -f" >&2
     return 1
 }
 
@@ -307,6 +321,13 @@ monitor_startup_with_regression_tests() {
     choose_compose_command
     log_event "INFO" "Using compose: ${COMPOSE_CMD}"
     
+    # Stop only this app's own stack first, so its old containers do
+    # not look like a foreign app holding the ports. Never prune or
+    # remove anything belonging to another app.
+    log_event "INFO" "Stopping this app's own containers..."
+    compose_cmd down --remove-orphans 2>/dev/null || true
+    log_event "SUCCESS" "Own stack stopped (saved data kept)"
+
     log_event "INFO" "Resolving host ports..."
     if ! resolve_compose_host_ports; then
         log_event "ERROR" "Failed to resolve host ports"
@@ -314,17 +335,6 @@ monitor_startup_with_regression_tests() {
     fi
     assign_resolved_ports
     log_event "SUCCESS" "Ports resolved - Frontend:${FRONTEND_HOST_PORT} Backend:${BACKEND_HOST_PORT} Chroma:${CHROMA_HOST_PORT}"
-    
-    log_event "INFO" "Stopping existing containers..."
-    compose_cmd down --remove-orphans 2>/dev/null || true
-    for stale_container in pocketpro_nyl_chroma pocketpro_nyl_backend pocketpro_nyl_frontend; do
-        if docker container inspect "${stale_container}" >/dev/null 2>&1; then
-            log_event "INFO" "Removing stale container ${stale_container}..."
-            docker rm -f "${stale_container}" >/dev/null
-        fi
-    done
-    docker system prune -f 2>/dev/null || true
-    log_event "SUCCESS" "Cleanup completed"
     
     if [ "${BUILD}" = true ]; then
         log_event "INFO" "Starting Docker image build with --no-cache..."
@@ -387,6 +397,11 @@ monitor_startup_with_regression_tests() {
     fi
     local frontend_duration=$(($(date +%s) - frontend_start))
     log_event "SUCCESS" "Frontend healthy in ${frontend_duration}s"
+
+    if ! verify_app_identity; then
+        log_event "ERROR" "Identity check failed"
+        return 1
+    fi
 
     trigger_startup_init
     
@@ -480,16 +495,18 @@ if [ "${TEST_REQUESTED}" = true ]; then
     exit 0
 fi
 
-echo "Starting PocketPro:NYL Project..."
+echo "Starting PocketProNYGames..."
 
 if [ "${DOWN}" = true ]; then
-    echo "Stopping and removing containers, networks, and volumes..."
-    compose_cmd down -v
-    echo "✓ Stack is down."
+    # Stop only this app. Saved data stays put — wiping data is
+    # --reset only, never a side effect of stopping.
+    echo "Stopping PocketProNYGames (your saved data is kept)..."
+    compose_cmd down --remove-orphans
+    echo "✓ PocketProNYGames is stopped. Your saved data is kept."
     exit 0
 fi
 
-echo "Stopping any running Docker services to clear ports..."
+echo "Stopping this app's own containers first (nothing else is stopped)..."
 compose_cmd down --remove-orphans 2>/dev/null || true
 
 sleep 2
@@ -500,10 +517,7 @@ resolve_compose_host_ports || {
 }
 assign_resolved_ports
 
-echo "Targeting ports for cleanup: Frontend=${FRONTEND_PORT}, Backend=${BACKEND_PORT}, Chroma=${CHROMA_PORT}"
-
-echo "Pruning dangling Docker resources to ensure ports are fully released..."
-docker system prune -f 2>/dev/null || true
+echo "Ports for this run: web page=${FRONTEND_PORT}, app data=${BACKEND_PORT}, saved data=${CHROMA_PORT}"
 
 if [ "${BUILD}" = true ]; then
     echo "Building images with --no-cache..."
@@ -558,10 +572,16 @@ if ! compose_cmd ps >/dev/null; then
     exit 1
 fi
 
+# Identity check before saying ready or triggering any startup work.
+verify_app_identity || exit 1
+
 echo ""
 echo "================================================="
-echo "✓ PocketPro:NYL Project Started Successfully"
+echo "✓ PocketProNYGames is ready"
 echo "================================================="
+echo ""
+echo "Open this in your browser:"
+echo "  http://127.0.0.1:${FRONTEND_PORT}"
 echo ""
 echo "Container Status:"
 compose_cmd ps
@@ -587,9 +607,9 @@ else
 fi
 
 echo ""
-echo "Access your application:"
-echo "  Frontend: http://127.0.0.1:${FRONTEND_PORT}"
-echo "  Backend API: http://127.0.0.1:${BACKEND_PORT}/api"
+echo "PocketProNYGames is ready. Open this in your browser:"
+echo "  http://127.0.0.1:${FRONTEND_PORT}"
+echo "  (App data API: http://127.0.0.1:${BACKEND_PORT}/api)"
 echo ""
 echo "To view live logs from all services, run:"
 echo "  ${COMPOSE_CMD} logs -f"

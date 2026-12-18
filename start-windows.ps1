@@ -53,6 +53,47 @@ function Read-DotEnvValue([string]$Name, [string]$Default) {
     return $Default
 }
 
+# PocketPro port standard: bind-test every candidate, busy bumps +1
+# with a plain message, chosen ports are reserved so services never
+# collide, and nothing else is ever stopped to free a port.
+$script:ReservedPorts = @()
+function Resolve-FreePort([string]$PlainName, [int]$Preferred) {
+    $port = $Preferred
+    for ($try = 0; $try -lt 20 -and $port -le 65535; $try++) {
+        if ($script:ReservedPorts -notcontains $port) {
+            $listener = $null
+            try {
+                $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Any, $port)
+                $listener.Start()
+                $listener.Stop()
+                if ($port -ne $Preferred) {
+                    Write-Host "Port $Preferred is busy - another app is using it, so PocketProNYGames will use $port for the $PlainName instead. Nothing else was stopped." -ForegroundColor Yellow
+                }
+                $script:ReservedPorts += $port
+                return $port
+            } catch {
+                if ($listener) { try { $listener.Stop() } catch {} }
+            }
+        }
+        $port++
+    }
+    throw "PocketProNYGames could not start: ports $Preferred and the next 19 are all busy, so there is no free $PlainName port nearby. Nothing else was stopped."
+}
+function Read-PresetPort([string[]]$Names, [int]$Default) {
+    foreach ($name in $Names) {
+        $value = [Environment]::GetEnvironmentVariable($name)
+        if ([string]::IsNullOrWhiteSpace($value)) { $value = Read-DotEnvValue $name "" }
+        if (-not [string]::IsNullOrWhiteSpace($value)) {
+            $parsed = 0
+            if (-not [int]::TryParse($value, [ref]$parsed) -or $parsed -lt 1 -or $parsed -gt 65535) {
+                throw "PocketProNYGames could not start: the port you set for $name ('$value') is not a port number between 1 and 65535. Fix it or unset it, then start again."
+            }
+            return $parsed
+        }
+    }
+    return $Default
+}
+
 function Wait-DockerDaemon([int]$MaxSeconds = 180) {
     Write-Step "Waiting for Docker Desktop"
     $elapsed = 0
@@ -140,19 +181,17 @@ if ($offlineClientMode) {
 }
 
 $bindHost = Read-DotEnvValue "DOCKER_BIND_HOST" "127.0.0.1"
-$frontendPort = [int](Read-DotEnvValue "FRONTEND_HOST_PORT" "3000")
-$backendPort = [int](Read-DotEnvValue "BACKEND_HOST_PORT" "5001")
-$chromaPort = [int](Read-DotEnvValue "CHROMA_HOST_PORT" "8001")
-
 if ([string]::IsNullOrWhiteSpace($bindHost)) { $bindHost = "127.0.0.1" }
+# Presets (checked below, busy bumps +1); defaults match docker-compose.yml.
+$frontendPreferred = Read-PresetPort @("FRONTEND_PORT", "FRONTEND_HOST_PORT") 3002
+$backendPreferred = Read-PresetPort @("BACKEND_PORT", "BACKEND_HOST_PORT") 5002
+$chromaPreferred = Read-PresetPort @("CHROMA_PORT", "CHROMA_HOST_PORT") 8001
 
-Write-Host "PocketPro:NYL Windows Start" -ForegroundColor White
+Write-Host "PocketProNYGames Windows Start" -ForegroundColor White
 if ($offlineClientMode) {
     Write-Host "  mode      : offline (pre-built images)" -ForegroundColor Cyan
 }
 Write-Host "  bind host : $bindHost"
-Write-Host "  ports     : frontend=$frontendPort backend=$backendPort chroma=$chromaPort"
-Write-Host "  app URL   : http://${bindHost}:${frontendPort}/" -ForegroundColor Green
 
 . (Join-Path $PSScriptRoot "scripts\Wait-PocketProNYLPorts.ps1")
 
@@ -164,7 +203,7 @@ if ($Reset) {
     Write-Step "Performing full reset and rebuild"
     if ($Test) { Write-Monitor "INFO" "Stopping and removing containers, networks, and volumes..." }
     Invoke-Compose @("down", "-v")
-    docker system prune -f
+    # No global prune: reset wipes only this app, never another app.
     if ($Test) { Write-Monitor "SUCCESS" "Cleanup completed" }
 }
 
@@ -175,6 +214,20 @@ if ($Recreate) {
     Start-Sleep -Seconds 2
     if ($Test) { Write-Monitor "SUCCESS" "Stack recreated" }
 }
+
+if (-not $Reset -and -not $Recreate) {
+    # Stop only this app's own stack (saved data kept) so its old
+    # containers do not look like a foreign app holding the ports.
+    Invoke-Compose @("down", "--remove-orphans")
+}
+$frontendPort = Resolve-FreePort "web page" $frontendPreferred
+$backendPort = Resolve-FreePort "app data" $backendPreferred
+$chromaPort = Resolve-FreePort "saved data" $chromaPreferred
+$env:FRONTEND_PORT = "$frontendPort"; $env:FRONTEND_HOST_PORT = "$frontendPort"
+$env:BACKEND_PORT = "$backendPort"; $env:BACKEND_HOST_PORT = "$backendPort"
+$env:CHROMA_PORT = "$chromaPort"; $env:CHROMA_HOST_PORT = "$chromaPort"
+Write-Host "  ports     : frontend=$frontendPort backend=$backendPort chroma=$chromaPort"
+Write-Host "  app URL   : http://${bindHost}:${frontendPort}/" -ForegroundColor Green
 
 if ($Build) {
     Write-Step "Building images"

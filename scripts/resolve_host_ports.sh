@@ -1,57 +1,151 @@
 #!/usr/bin/env bash
-# Resolve Docker Compose host port mappings when defaults are already taken.
+# Resolve Docker Compose host ports for PocketProNYGames.
+#
+# PocketPro port standard:
+# - Every candidate port is bind-tested (we actually try to listen on it),
+#   never guessed from a process listing alone.
+# - A busy port bumps +1 to the next free port, with a plain message.
+#   Nothing else is ever stopped to free a port.
+# - Preset ports (FRONTEND_PORT / BACKEND_PORT / CHROMA_PORT and the
+#   legacy *_HOST_PORT names) are checked the same way: a busy preset
+#   bumps +1 instead of sailing into a Docker bind failure.
+# - Chosen ports are reserved for the rest of the run, so the frontend,
+#   backend, and Chroma can never land on each other's port.
+# - If a port cannot be tested at all, we say so plainly and stop
+#   instead of pretending it is free.
 
-host_port_in_use() {
+# Space-separated list of ports already chosen in this run.
+RESERVED_HOST_PORTS=""
+
+port_is_reserved() {
+    case " ${RESERVED_HOST_PORTS} " in
+        *" $1 "*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+reserve_host_port() {
+    RESERVED_HOST_PORTS="${RESERVED_HOST_PORTS} $1"
+}
+
+valid_port_number() {
+    case "$1" in
+        ''|*[!0-9]*) return 1 ;;
+    esac
+    [ "$1" -ge 1 ] && [ "$1" -le 65535 ]
+}
+
+# Bind test: actually try to listen on the port.
+# Returns 0 = busy (something already listens), 1 = free,
+# 2 = could not test on this machine.
+bind_test_port() {
     local port="$1"
-
-    if command -v docker >/dev/null 2>&1; then
-        # `docker ps -a` (not just `docker ps`): a created-but-not-running
-        # container still holds its published port mapping, and Docker's
-        # allocator refuses the bind even though nothing listens on it.
-        # `docker ps -a` includes running containers too, so one call
-        # covers both. The `:${port}->` match is host-side only (the
-        # container port is followed by /tcp, not ->), so any host IP
-        # counts — including a LAN-IP binding like
-        # 192.168.1.5:5001->5000/tcp.
-        if docker ps -a --format '{{.Ports}}' 2>/dev/null | grep -qE ":${port}->"; then
-            return 0
+    local py=""
+    local candidate
+    for candidate in python3 python py; do
+        if command -v "${candidate}" >/dev/null 2>&1; then
+            py="${candidate}"
+            break
         fi
+    done
+
+    if [ -n "${py}" ]; then
+        # Exit 0 = we could bind (free), 1 = bind refused (busy).
+        # Any other exit means the test itself failed -> unknown.
+        local rc=0
+        "${py}" -c '
+import socket, sys
+port = int(sys.argv[1])
+for host in ("0.0.0.0", "127.0.0.1"):
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        sock.bind((host, port))
+    except OSError:
+        sys.exit(1)
+    finally:
+        sock.close()
+sys.exit(0)
+' "${port}" >/dev/null 2>&1 || rc=$?
+        case "${rc}" in
+            0) return 1 ;;
+            1) return 0 ;;
+            *) return 2 ;;
+        esac
     fi
 
     case "$(uname -s 2>/dev/null || echo unknown)" in
         MINGW*|MSYS*|CYGWIN*)
             if command -v powershell.exe >/dev/null 2>&1; then
+                # TcpListener bind test: exit 0 = free, 1 = busy.
+                local rc=0
                 powershell.exe -NoProfile -Command \
-                    "if (Get-NetTCPConnection -LocalPort ${port} -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1) { exit 0 } else { exit 1 }" \
-                    >/dev/null 2>&1
-                return $?
+                    "try { \$l = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Any, ${port}); \$l.Start(); \$l.Stop(); exit 0 } catch { exit 1 }" \
+                    >/dev/null 2>&1 || rc=$?
+                case "${rc}" in
+                    0) return 1 ;;
+                    1) return 0 ;;
+                    *) return 2 ;;
+                esac
             fi
             ;;
     esac
 
     if command -v ss >/dev/null 2>&1; then
-        ss -ltn 2>/dev/null | grep -qE ":${port}[[:space:]]"
-        return $?
+        if ss -ltn 2>/dev/null | grep -qE ":${port}[[:space:]]"; then
+            return 0
+        fi
+        return 1
     fi
 
     if command -v netstat >/dev/null 2>&1; then
-        netstat -ltn 2>/dev/null | grep -qE ":${port}[[:space:]]"
-        return $?
+        if netstat -ltn 2>/dev/null | grep -qE ":${port}[[:space:]]"; then
+            return 0
+        fi
+        return 1
     fi
 
-    return 1
+    return 2
 }
 
+# Returns 0 = busy/reserved, 1 = free, 2 = could not test.
+host_port_in_use() {
+    local port="$1"
+
+    if port_is_reserved "${port}"; then
+        return 0
+    fi
+
+    if command -v docker >/dev/null 2>&1; then
+        # A created-but-not-running container still holds its published
+        # port mapping, and Docker refuses the bind even though nothing
+        # listens yet. `docker ps -a` covers running containers too.
+        if docker ps -a --format '{{.Ports}}' 2>/dev/null | grep -qE ":${port}->"; then
+            return 0
+        fi
+    fi
+
+    bind_test_port "${port}"
+    return $?
+}
+
+# Echo the first free port at or after $1 (skipping reserved ports).
+# Returns 1 if none in range, 2 if ports cannot be tested here.
 find_free_host_port() {
     local preferred="$1"
     local max_tries="${2:-20}"
     local port="${preferred}"
     local tries=0
+    local rc
 
-    while [ "${tries}" -lt "${max_tries}" ]; do
-        if ! host_port_in_use "${port}"; then
+    while [ "${tries}" -lt "${max_tries}" ] && [ "${port}" -le 65535 ]; do
+        host_port_in_use "${port}"
+        rc=$?
+        if [ "${rc}" -eq 1 ]; then
             echo "${port}"
             return 0
+        fi
+        if [ "${rc}" -eq 2 ]; then
+            return 2
         fi
         port=$((port + 1))
         tries=$((tries + 1))
@@ -60,44 +154,69 @@ find_free_host_port() {
     return 1
 }
 
-resolve_compose_host_port() {
-    local var_name="$1"
+# resolve_one_host_port <plain name> <default> <var name> [more var names...]
+# The first set variable among the names is the preset (matching
+# docker-compose.yml precedence); the chosen port is exported under
+# every name so compose always uses the checked port.
+resolve_one_host_port() {
+    local plain_name="$1"
     local preferred="$2"
-    local current="${!var_name:-}"
+    shift 2
+    local var_name
+    local preset=""
 
-    # A preset value is honoured only when it is actually free. When it
-    # is busy we bump +1 from it instead of trusting it blindly — a
-    # preset BACKEND_HOST_PORT=5003 used to sail straight into a
-    # "Bind for 0.0.0.0:5003 failed: port is already allocated" failure
-    # because this function returned early without checking it.
-    if [ -n "${current}" ]; then
-        if ! host_port_in_use "${current}"; then
-            export "${var_name}=${current}"
-            return 0
+    for var_name in "$@"; do
+        if [ -n "${!var_name:-}" ]; then
+            preset="${!var_name}"
+            break
         fi
-        local free_port
-        if ! free_port=$(find_free_host_port "${current}" 20); then
-            echo "ERROR: Could not find a free host port near ${current} for ${var_name}." >&2
+        # docker compose also reads presets from .env, so check there too:
+        # a busy .env preset must bump, not sail into a bind failure.
+        preset=$(resolve_host_port "${var_name}" "" 2>/dev/null || true)
+        if [ -n "${preset}" ]; then
+            break
+        fi
+    done
+
+    if [ -n "${preset}" ]; then
+        if ! valid_port_number "${preset}"; then
+            echo "PocketProNYGames could not start: the ${plain_name} port you set ('${preset}') is not a port number between 1 and 65535. Fix it or unset it, then run ./start.sh again." >&2
             return 1
         fi
-        export "${var_name}=${free_port}"
-        echo "Host port ${current} is busy; using ${free_port} for ${var_name}." >&2
-        return 0
-    fi
-
-    if ! host_port_in_use "${preferred}"; then
-        export "${var_name}=${preferred}"
-        return 0
+        preferred="${preset}"
     fi
 
     local free_port
-    if ! free_port=$(find_free_host_port "${preferred}" 20); then
-        echo "ERROR: Could not find a free host port near ${preferred} for ${var_name}." >&2
+    local rc=0
+    free_port=$(find_free_host_port "${preferred}" 20) || rc=$?
+    if [ "${rc}" -eq 2 ]; then
+        echo "PocketProNYGames could not start: it could not check whether port ${preferred} is free on this computer, so it will not guess. Install Python or check the port yourself, then run ./start.sh again." >&2
+        return 1
+    fi
+    if [ "${rc}" -ne 0 ] || [ -z "${free_port}" ]; then
+        echo "PocketProNYGames could not start: ports ${preferred} and the next 19 are all busy, so there is no free ${plain_name} port nearby. Nothing else was stopped. Close something using those ports, then run ./start.sh again." >&2
         return 1
     fi
 
-    export "${var_name}=${free_port}"
-    echo "Host port ${preferred} is busy; using ${free_port} for ${var_name}." >&2
+    if [ "${free_port}" != "${preferred}" ]; then
+        echo "Port ${preferred} is busy — another app is using it, so PocketProNYGames will use ${free_port} for the ${plain_name} instead. Nothing else was stopped." >&2
+    fi
+
+    reserve_host_port "${free_port}"
+    for var_name in "$@"; do
+        export "${var_name}=${free_port}"
+    done
+    return 0
+}
+
+resolve_compose_host_ports() {
+    # Fresh reservation list each resolve: the re-check right before
+    # services start re-validates every port from scratch.
+    RESERVED_HOST_PORTS=""
+    # Defaults match docker-compose.yml and .env.example.
+    resolve_one_host_port "web page" 3002 FRONTEND_PORT FRONTEND_HOST_PORT || return 1
+    resolve_one_host_port "app data" 5002 BACKEND_PORT BACKEND_HOST_PORT || return 1
+    resolve_one_host_port "saved data" 8001 CHROMA_PORT CHROMA_HOST_PORT || return 1
     return 0
 }
 
@@ -111,7 +230,8 @@ resolve_host_port() {
         return 0
     fi
 
-    if [ -f ".env" ]; then
+    local env_file="${SCRIPT_DIR:-.}/.env"
+    if [ -f "${env_file}" ]; then
         while IFS= read -r line; do
             case "${line}" in
                 "${var_name}="*)
@@ -124,7 +244,7 @@ resolve_host_port() {
                     return 0
                     ;;
             esac
-        done < .env
+        done < "${env_file}"
     fi
 
     if [ -n "${preferred}" ]; then
@@ -133,11 +253,4 @@ resolve_host_port() {
     fi
 
     return 1
-}
-
-resolve_compose_host_ports() {
-    resolve_compose_host_port FRONTEND_HOST_PORT 3000 || return 1
-    resolve_compose_host_port BACKEND_HOST_PORT 5001 || return 1
-    resolve_compose_host_port CHROMA_HOST_PORT 8001 || return 1
-    return 0
 }
