@@ -6,6 +6,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/resolve_host_ports.sh
 . "${SCRIPT_DIR}/scripts/resolve_host_ports.sh"
+# shellcheck source=scripts/wifi_link.sh
+. "${SCRIPT_DIR}/scripts/wifi_link.sh"
 # shellcheck source=scripts/verify_windows_ports.sh
 # Performs a safe reset and robust startup for development.
 # Usage: ./start.sh [--build] [--down] [--reset] [--test]
@@ -13,6 +15,13 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 #   --down   : Stop this app only. Saved data is kept (see --reset to wipe).
 #   --reset  : Wipe volumes and rebuild.
 #   --test   : Monitored startup plus production_test.ps1.
+# On success it also prints a phone link for the same WiFi
+# (http://<lan-ip>:<frontend-port>, resolved port). The frontend
+# binds 0.0.0.0 so the phone can open it; the backend and Chroma
+# stay on 127.0.0.1, reached only through the frontend proxy, so
+# anyone on the same WiFi who opens the phone link can use the
+# app — trusted networks only. POCKETPRONYGAMES_LAN_IP overrides
+# WiFi address detection.
 
 # Port resolution is deferred until after initial cleanup.
 
@@ -207,6 +216,21 @@ assign_resolved_ports() {
     BIND_HOST_FOR_CURL="127.0.0.1"
 }
 
+# WiFi address for the phone link, detected once before services
+# start: printed at ready time and handed to the backend
+# (POCKETPRONYGAMES_LAN_IP via compose) so the clickable in-app
+# header link matches — inside Docker the backend cannot see the
+# host's WiFi address itself. Detection is bounded and never fatal:
+# no usable address means the honest fallback line at ready time.
+LAN_IP=""
+detect_and_export_wifi() {
+    LAN_IP="$(detect_lan_ip || true)"
+    if [ -n "${LAN_IP}" ]; then
+        export POCKETPRONYGAMES_LAN_IP="${LAN_IP}"
+    fi
+    return 0
+}
+
 trigger_startup_init() {
     local backend_url="http://${BIND_HOST_FOR_CURL}:${BACKEND_PORT}"
     # Keep Chroma history across rebuilds. Only --reset forces a full re-ingest.
@@ -244,7 +268,7 @@ wait_for_ingestion_completion() {
     while [ "${elapsed}" -lt "${max_wait_seconds}" ]; do
         status_json=$(curl -s -f "${backend_url}/api/startup_status" || echo "{}")
 
-        parsed_status=$(echo "$status_json" | python -c 'import sys, json; data=json.load(sys.stdin); print(f"{data.get(\"status\", \"pending\")}|{data.get(\"progress\", 0)}|{data.get(\"total\", 0)}|{data.get(\"current_game\", \"N/A\")}")' 2>/dev/null || echo "pending|0|0|N/A")
+        parsed_status=$(echo "$status_json" | python -c "import sys, json; d=json.load(sys.stdin); print('%s|%s|%s|%s' % (d.get('status', 'pending'), d.get('progress', 0), d.get('total', 0), d.get('current_game', 'N/A')))" 2>/dev/null || echo "pending|0|0|N/A")
         IFS='|' read -r status progress total current_game <<< "$parsed_status"
 
         if [[ "$status" == "completed" ]]; then
@@ -359,6 +383,7 @@ monitor_startup_with_regression_tests() {
     assign_resolved_ports
     log_event "SUCCESS" "Ports re-checked - Frontend:${FRONTEND_HOST_PORT} Backend:${BACKEND_HOST_PORT} Chroma:${CHROMA_HOST_PORT}"
     
+    detect_and_export_wifi
     log_event "INFO" "Starting Chroma service..."
     local chroma_start=$(date +%s)
     if ! compose_cmd up -d chroma 2>&1 | tee -a "$monitor_log"; then
@@ -402,6 +427,7 @@ monitor_startup_with_regression_tests() {
         log_event "ERROR" "Identity check failed"
         return 1
     fi
+    print_wifi_link "${FRONTEND_PORT}" "   " | tee -a "$monitor_log"
 
     trigger_startup_init
     
@@ -413,7 +439,7 @@ monitor_startup_with_regression_tests() {
     
     while [ $elapsed -lt $max_wait ]; do
         status_json=$(curl -s -f "http://${BIND_HOST_FOR_CURL}:${BACKEND_PORT}/api/startup_status" 2>/dev/null || echo "{}")
-        status=$(echo "$status_json" | python -c 'import sys, json; data=json.load(sys.stdin); print(data.get("status", "pending"))' 2>/dev/null || echo "pending")
+        status=$(echo "$status_json" | python -c "import sys, json; print(json.load(sys.stdin).get('status', 'pending'))" 2>/dev/null || echo "pending")
         
         if [ "$status" != "$last_status" ]; then
             log_event "INFO" "Ingestion status: ${status}"
@@ -539,6 +565,8 @@ resolve_compose_host_ports || {
 assign_resolved_ports
 echo "Ports re-checked - Frontend:${FRONTEND_HOST_PORT} Backend:${BACKEND_HOST_PORT} Chroma:${CHROMA_HOST_PORT}"
 
+detect_and_export_wifi
+
 echo "Starting services in dependency order..."
 
 echo "  Starting chroma..."
@@ -582,6 +610,7 @@ echo "================================================="
 echo ""
 echo "Open this in your browser:"
 echo "  http://127.0.0.1:${FRONTEND_PORT}"
+print_wifi_link "${FRONTEND_PORT}"
 echo ""
 echo "Container Status:"
 compose_cmd ps
@@ -609,6 +638,7 @@ fi
 echo ""
 echo "PocketProNYGames is ready. Open this in your browser:"
 echo "  http://127.0.0.1:${FRONTEND_PORT}"
+print_wifi_link "${FRONTEND_PORT}"
 echo "  (App data API: http://127.0.0.1:${BACKEND_PORT}/api)"
 echo ""
 echo "To view live logs from all services, run:"

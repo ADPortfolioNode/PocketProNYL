@@ -1,5 +1,9 @@
 # PocketProNYGames local stack
-# Publish on 0.0.0.0 so Docker Desktop (Windows/WSL2) creates a real host listener.
+# Frontend publishes on 0.0.0.0 so a phone on the same WiFi can open it
+# (start.sh prints the phone link). Backend and Chroma publish on
+# 127.0.0.1 only — reached through the frontend proxy, never direct
+# on the WiFi. Anyone on the same WiFi who opens the phone link can
+# use the app: trusted networks only.
 # Host ports: FRONTEND_PORT (default 3002), BACKEND_PORT (default 5002), CHROMA_PORT (default 8001);
 # legacy FRONTEND_HOST_PORT/BACKEND_HOST_PORT still work. Container ports stay 80/5000.
 # Run published GHCR images instead of building: see docker-compose.ghcr.yml / DEPLOY.md.
@@ -14,7 +18,7 @@ services:
         CACHE_BUSTER: ${BACKEND_CACHE_BUSTER:-stable}
         SKIP_ONNX: "1"
     ports:
-      - "${DOCKER_BIND_HOST:-0.0.0.0}:${BACKEND_PORT:-${BACKEND_HOST_PORT:-5002}}:5000"
+      - "127.0.0.1:${BACKEND_PORT:-${BACKEND_HOST_PORT:-5002}}:5000"
     environment:
       - DATA_DIR=/data
       - MAX_CONCURRENT_CLONES=3
@@ -42,6 +46,9 @@ services:
       - PREDICTION_STATE_DIR=${PREDICTION_STATE_DIR:-/data/prediction}
       - SKIP_STARTUP_INGEST=${SKIP_STARTUP_INGEST:-0}
       - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-}
+      # Host WiFi address detected by start.sh, for the clickable
+      # in-app phone link (container cannot see the host address).
+      - POCKETPRONYGAMES_LAN_IP=${POCKETPRONYGAMES_LAN_IP:-}
     depends_on:
       chroma:
         condition: service_healthy
@@ -70,7 +77,7 @@ services:
         CACHE_BUSTER: ${FRONTEND_CACHE_BUSTER:-20260826a}
     container_name: pocketpro_nygames_frontend
     ports:
-      - "${DOCKER_BIND_HOST:-0.0.0.0}:${FRONTEND_PORT:-${FRONTEND_HOST_PORT:-3002}}:80"
+      - "0.0.0.0:${FRONTEND_PORT:-${FRONTEND_HOST_PORT:-3002}}:80"
     depends_on:
       backend:
         condition: service_started
@@ -94,7 +101,7 @@ services:
       - IS_PERSISTENT=TRUE
       - ANONYMIZED_TELEMETRY=FALSE
     ports:
-      - "${DOCKER_BIND_HOST:-0.0.0.0}:${CHROMA_PORT:-${CHROMA_HOST_PORT:-8001}}:8000"
+      - "127.0.0.1:${CHROMA_PORT:-${CHROMA_HOST_PORT:-8001}}:8000"
     volumes:
       - chroma_data:/chroma/chroma
     healthcheck:

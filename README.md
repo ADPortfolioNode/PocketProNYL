@@ -15,6 +15,8 @@ Open the repo on GitHub → **Code → Codespaces → Create codespace on main**
 
 **App URL:** `http://127.0.0.1:3002` — if that port is busy, `./start.sh` uses the next free port and prints the exact address to open. Nothing else is stopped.
 
+**Open on your phone (same WiFi):** `./start.sh` also prints `Open on your phone (same WiFi): http://<this-computer's-WiFi-address>:<frontend-port>`, and the same link is clickable in the app header on every page. The frontend binds `0.0.0.0` so the phone can open it; the backend and Chroma stay on `127.0.0.1`, reached only through the frontend. Anyone on the same WiFi can open that link too — only use it on a network you trust. If no WiFi address is found, startup says so plainly and the localhost link still works. Set `POCKETPRONYGAMES_LAN_IP` to override detection.
+
 Prefer `127.0.0.1` over `localhost` on Windows.
 
 ## Quick start (Mac / Linux)

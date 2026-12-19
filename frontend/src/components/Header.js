@@ -1,5 +1,46 @@
 import React, { useState, useEffect } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
+import getApiBase from '../utils/apiBase';
+
+// Clickable phone link in the header (Deo: "clickable WiFi links").
+// The backend supplies this computer's LAN address (start.sh detects
+// it and passes it in); the port is this page's real frontend port,
+// so a port+1 bump is reflected. Already on the LAN address (the
+// phone itself)? The link is simply this origin. No usable address:
+// plain words, no invented link.
+export function WifiLink() {
+  const [lanIp, setLanIp] = useState(undefined);
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`${getApiBase()}/api/wifi-link`)
+      .then((r) => (r.ok ? r.json() : { lan_ip: null }))
+      .catch(() => ({ lan_ip: null }))
+      .then((d) => {
+        if (!cancelled) setLanIp((d && d.lan_ip) || null);
+      });
+    return () => { cancelled = true; };
+  }, []);
+  const { protocol, hostname, port } = window.location;
+  const onLan = hostname && !['localhost', '127.0.0.1', '::1'].includes(hostname);
+  const host = onLan ? hostname : lanIp;
+  if (!host) {
+    return lanIp === undefined ? null : (
+      <span className="magazine-wifi-link is-plain" role="status">
+        📱 Phone link: could not find your WiFi address — use the localhost link on this computer
+      </span>
+    );
+  }
+  const href = `${protocol}//${host}${port ? `:${port}` : ''}/`;
+  return (
+    <a
+      className="magazine-wifi-link"
+      href={href}
+      title="Anyone on the same WiFi can open this link too — only use it on a network you trust."
+    >
+      📱 Open on your phone (same WiFi): {href.replace(/\/$/, '')}
+    </a>
+  );
+}
 
 const Header = ({ startupStatus }) => {
   const [showProgress, setShowProgress] = useState(true);
@@ -48,6 +89,7 @@ const Header = ({ startupStatus }) => {
             Resources
           </NavLink>
         </nav>
+        <WifiLink />
         {isError ? (
           <span className="magazine-badge" role="status">
             Game data didn&rsquo;t load — make sure the app is running, then try again

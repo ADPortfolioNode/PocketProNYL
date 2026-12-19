@@ -84,4 +84,7 @@ app.include_router(threads.router)
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=5000)
+    # Native runs: backend stays on this computer only. The phone
+    # reaches the app through the frontend (0.0.0.0), which proxies
+    # /api here — the backend itself is never direct on the WiFi.
+    uvicorn.run(app, host="127.0.0.1", port=5000)

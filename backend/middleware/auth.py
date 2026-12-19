@@ -30,6 +30,7 @@ from fastapi.responses import JSONResponse
 PUBLIC_PATHS = {
     "/api/health",
     "/api/startup_status",
+    "/api/wifi-link",
     "/health",
 }
 
