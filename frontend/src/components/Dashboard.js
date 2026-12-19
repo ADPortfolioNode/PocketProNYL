@@ -16,6 +16,7 @@ import IngestionProgressPanel from './IngestionProgressPanel';
 import ExpandableCard from './ExpandableCard';
 import SimpleIcon from './SimpleIcon';
 import GuidedPath from './GuidedPath';
+import GoalChainPanel from './GoalChainPanel';
 import WorkingAnimation from './WorkingAnimation';
 import ProgressiveProgressBar from './ProgressiveProgressBar';
 import WorkflowChart from './WorkflowChart';
@@ -1680,6 +1681,23 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
       </div>
 
       <div className="focus-cards-row">
+        {/* Goal-driven chain: pick a goal, steps resolve it (max card, others minimized) */}
+        <div id="section-goals" className={getFocusColClass('goals')}>
+          <ExpandableCard
+            title="Pick a goal — we chain the steps"
+            subtitle="Fix weights, check accuracy, tune, get picks"
+            icon="target"
+            steps={['Pick a goal', 'Steps run one after another', 'Confirm only where something changes']}
+            cardKey="goals"
+            {...widthProps('goals')}
+            focusedCard={expandedCard}
+            neonBorder={true}
+            metadata={{ 'Game': selectedGame || 'All games' }}
+            onToggle={handleCardFocus('goals')}
+          >
+            <GoalChainPanel apiBase={API_BASE} game={selectedGame} onOpenSection={openSection} />
+          </ExpandableCard>
+        </div>
         {/* Data Ingestion Card */}
         <div id="section-ingest" className={getFocusColClass('ingest')}>
           <ExpandableCard

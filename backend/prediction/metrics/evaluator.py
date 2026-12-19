@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+from collections import Counter
 from typing import Any, Callable
 
 import numpy as np
@@ -10,9 +11,19 @@ import numpy as np
 from prediction.core.types import Draw, GameRules, PredictionTicket
 
 
+def partial_hits(predicted: list[int], actual: list[int]) -> int:
+    """Count matching numbers as a multiset (order-independent).
+
+    Repeat digits count per occurrence: 7-7-7 vs 7-7-7 is 3 hits, 1-1-2 vs
+    1-1-2 is 3, 7-7-1 vs 7-1-1 is 2. For unique-number games this is
+    identical to set intersection. (Set counting under-scored every
+    repeat-digit draw in Pick 3 / Numbers / Win 4.)
+    """
+    return sum((Counter(predicted) & Counter(actual)).values())
+
+
 def _partial_hits(predicted: list[int], actual: list[int]) -> int:
-    """Count matching primary numbers (order-independent)."""
-    return len(set(predicted) & set(actual))
+    return partial_hits(predicted, actual)
 
 
 def _exact_match(predicted: list[int], actual: list[int]) -> bool:
@@ -242,18 +253,20 @@ def random_hits_p_value(
     totals = np.zeros(reps, dtype=np.int64)
     rows = np.arange(reps)[:, None]
     for draw in draws:
-        mask = np.zeros(pool, dtype=bool)
-        for number in set(draw.primary):
+        # Multiset draw counts so the null matches partial_hits(): a
+        # repeat-digit draw can be matched once per occurrence.
+        draw_counts = np.zeros(pool, dtype=np.int64)
+        for number in draw.primary:
             offset = int(number) - int(rules.primary_min)
             if 0 <= offset < pool:
-                mask[offset] = True
+                draw_counts[offset] += 1
         if rules.primary_unique and k <= pool:
             picks = rng.random((reps, pool)).argsort(axis=1)[:, :k]
         else:
             picks = rng.integers(0, pool, size=(reps, k))
-        onehot = np.zeros((reps, pool), dtype=bool)
-        onehot[rows, picks] = True
-        totals += (onehot & mask).sum(axis=1)
+        pick_counts = np.zeros((reps, pool), dtype=np.int64)
+        np.add.at(pick_counts, (rows, picks), 1)
+        totals += np.minimum(pick_counts, draw_counts).sum(axis=1)
     exceed = int(np.sum(totals >= int(observed_total_hits)))
     return round((exceed + 1) / (reps + 1), 6)
 

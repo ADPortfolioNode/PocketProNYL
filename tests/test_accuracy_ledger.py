@@ -52,12 +52,16 @@ def test_hypergeometric_matches_brute_force():
 def test_digit_game_distribution_is_exact():
     rules = game_rules_from_config("pick3")
     pmf = accuracy_stats.hit_distribution([1, 2, 3], rules)
+    from collections import Counter
+
     brute = [0] * 4
     for outcome in product(range(10), repeat=3):
-        brute[len({1, 2, 3} & set(outcome))] += 1
+        brute[sum((Counter([1, 2, 3]) & Counter(outcome)).values())] += 1
     assert pmf == pytest.approx([c / 1000 for c in brute])
-    # A ticket with a repeated digit has only two distinct values.
-    assert len(accuracy_stats.hit_distribution([7, 7, 1], rules)) == 3
+    # Repeat digits count per occurrence (multiset): 7-7-1 can score 3 hits.
+    repeat_pmf = accuracy_stats.hit_distribution([7, 7, 1], rules)
+    assert len(repeat_pmf) == 4
+    assert repeat_pmf[3] == pytest.approx(3 / 1000)  # 771, 717, 177
 
 
 def test_binomial_tail_and_pooled_p_value():
