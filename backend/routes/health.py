@@ -219,6 +219,22 @@ def get_ingestion_status():
     }
 
 
+@router.get("/api/wifi-link", tags=["Health"])
+def get_wifi_link():
+    """LAN address for the clickable phone link in the app header.
+
+    start.sh detects the host WiFi address and passes it to the
+    backend as POCKETPRONYGAMES_LAN_IP (inside Docker the backend
+    cannot see the host address itself). The frontend adds its own
+    current port (window.location), so the link always carries the
+    resolved frontend port. lan_ip is None when no usable WiFi
+    address is known — the UI says so plainly, never invents one.
+    """
+    from services.wifi_link import detect_lan_ip
+
+    return {"app": "PocketProNYGames", "lan_ip": detect_lan_ip()}
+
+
 @router.get("/api/health", tags=["Health"])
 def get_health():
     if not APP_IS_READY:
