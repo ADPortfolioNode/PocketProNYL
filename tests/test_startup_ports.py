@@ -99,3 +99,36 @@ def test_defaults_match_compose():
     assert "${FRONTEND_PORT:-${FRONTEND_HOST_PORT:-3002}}" in compose
     assert "${BACKEND_PORT:-${BACKEND_HOST_PORT:-5002}}" in compose
     assert "${CHROMA_PORT:-${CHROMA_HOST_PORT:-8001}}" in compose
+
+
+@pytest.mark.skipif(not BASH, reason="bash not available")
+def test_windows_python_stub_is_skipped(tmp_path):
+    import stat
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    stub = bindir / "python3"
+    stub.write_text("#!/bin/sh\nsleep 30\n")
+    stub.chmod(stub.stat().st_mode | stat.S_IEXEC)
+    (bindir / "python").symlink_to(shutil.which("python3"))
+    env = {k: v for k, v in os.environ.items() if "PORT" not in k}
+    env["SCRIPT_DIR"] = ROOT
+    env["PATH"] = f"{bindir}:{os.environ['PATH']}"
+    script = ('. "$SCRIPT_DIR/scripts/resolve_host_ports.sh"; '
+              'resolve_compose_host_ports && echo "FE=$FRONTEND_PORT"')
+    result = subprocess.run([BASH, "-c", script], capture_output=True,
+                            text=True, env=env, cwd=ROOT, timeout=60)
+    assert result.returncode == 0, result.stderr
+    assert "FE=" in result.stdout
+
+
+def test_port_standard_shape():
+    start = read("start.sh")
+    resolver = read("scripts/resolve_host_ports.sh")
+    assert 'for host in ("0.0.0.0", "127.0.0.1")' in resolver
+    assert "for cand in py python python3" in resolver
+    assert "nyg_run_bounded" in start and "nyg_run_bounded" in resolver
+    # Build separate + re-resolve after build (already), now compose-up
+    # +1 retry on port-allocated for every staged service.
+    assert "port is already allocated" in start
+    for svc in ("chroma", "backend", "frontend"):
+        assert f"compose_up_retry {svc}" in start
