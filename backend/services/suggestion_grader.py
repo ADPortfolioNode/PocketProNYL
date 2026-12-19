@@ -19,7 +19,10 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 from typing import Callable, Iterable
 
+from collections import Counter
+
 from prediction.config.loader import game_rules_from_config
+from prediction.metrics.evaluator import partial_hits
 from prediction.core.types import Draw, GameRules
 from services import accuracy_stats, game_odds
 
@@ -264,8 +267,9 @@ def _served_before_draw(entry: dict) -> tuple[bool, str | None]:
 def _score_against(entry: dict, draw: Draw, base: dict, pmf: list,
                    rules: GameRules, game: str, graded_against: str) -> dict:
     ticket = base["numbers"]
-    hits_set = sorted(set(ticket) & set(draw.primary))
-    hits = len(hits_set)
+    # Multiset: repeat digits match per occurrence (7-7-7 vs 7-7-7 = 3).
+    hits_set = sorted((Counter(ticket) & Counter(draw.primary)).elements())
+    hits = partial_hits(ticket, draw.primary)
     bonus_hit = None
     if game in _BONUS_POOL_GAMES and entry.get("bonus") and draw.bonus:
         bonus_hit = int(entry["bonus"][0]) == int(draw.bonus[0])

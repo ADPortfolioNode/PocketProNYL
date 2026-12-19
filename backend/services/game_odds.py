@@ -24,6 +24,7 @@ Sources (fetched 2026-10-21):
 
 from __future__ import annotations
 
+from collections import Counter
 from math import comb
 from typing import Any
 
@@ -222,7 +223,7 @@ def tier_for(
     """Prize tier a ticket won against one draw, from the published tables."""
     play = GAME_PLAY.get(game) or {}
     play_size = play.get("play_size")
-    hits = len(set(ticket) & set(actual))
+    hits = sum((Counter(ticket) & Counter(actual)).values())
     if play.get("retired"):
         return {"tier": "n/a", "wins": False, "prize": None, "note": play["retired"]}
     if game in ("pick3", "numbers", "win4"):

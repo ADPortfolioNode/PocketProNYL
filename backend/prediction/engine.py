@@ -14,6 +14,7 @@ from prediction.learning.weight_updater import WeightUpdater
 from prediction.metrics.evaluator import (
     DEFAULT_SIGNIFICANCE_ALPHA,
     champion_challenger_decision,
+    partial_hits,
     walk_forward_backtest,
 )
 from prediction.nn.feedforward import FeedforwardNN
@@ -323,7 +324,7 @@ class LotteryPredictionEngine:
                         use_nn=use_nn,
                         weights_override=champion_weights,
                     )
-                    champion_hits.append(len(set(ticket.primary) & set(history[index].primary)))
+                    champion_hits.append(partial_hits(ticket.primary, history[index].primary))
                 except Exception:
                     champion_hits.append(0)
             comparisons = max(

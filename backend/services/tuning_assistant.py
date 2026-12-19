@@ -172,7 +172,8 @@ class TuningAssistant:
                     "kept": False,
                     "message": (
                         f"{game_key} rejected {settings.get('label')} trial "
-                        f"({score:.1f}% vs best {best_score:.1f}%)"
+                        f"({score:.1f}% vs best {best_score:.1f}%) — "
+                        "hit counted, weights held (gain within noise)"
                     ),
                 })
 

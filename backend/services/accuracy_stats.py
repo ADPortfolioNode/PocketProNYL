@@ -1,7 +1,8 @@
 """Exact chance baselines and p-values for graded suggestions.
 
-Hits are counted the same way the backtest counts them (``len(set(ticket) &
-set(draw))``), so the real and simulated numbers are comparable.
+Hits are counted the same way the backtest counts them (multiset overlap,
+repeat digits per occurrence), so the real and simulated numbers are
+comparable.
 
 * Unique-number games (Take 5, Lotto, Powerball whites, Pick 10, ...): the
   number of hits of a ``t``-number ticket against ``d`` numbers drawn from
@@ -16,6 +17,7 @@ than chance?") and exact; nothing is simulated.
 
 from __future__ import annotations
 
+from collections import Counter
 from functools import lru_cache
 from itertools import product
 from math import comb, exp, lgamma, log
@@ -36,12 +38,17 @@ def hypergeom_distribution(pool: int, drawn: int, picked: int) -> list[float]:
 
 
 @lru_cache(maxsize=64)
-def _with_replacement_distribution(pool: int, draws: int, distinct: int) -> tuple[float, ...]:
-    """Exact pmf of |set(ticket) & set(draw)| when ``draws`` values are i.i.d. uniform."""
-    counts = [0] * (distinct + 1)
-    ticket = set(range(distinct))
+def _with_replacement_distribution(pool: int, draws: int, ticket_counts: tuple[int, ...]) -> tuple[float, ...]:
+    """Exact pmf of multiset hits when ``draws`` values are i.i.d. uniform.
+
+    ``ticket_counts`` is the ticket's digit multiplicities (e.g. (2, 1) for
+    7-7-1): a draw matches each digit at most as many times as the ticket
+    holds it, so 7-7-7 against 7-7-7 is 3 hits, not 1.
+    """
+    counts = [0] * (draws + 1)
+    ticket = Counter({digit: n for digit, n in enumerate(ticket_counts)})
     for outcome in product(range(pool), repeat=draws):
-        counts[len(ticket & set(outcome))] += 1
+        counts[sum((ticket & Counter(outcome)).values())] += 1
     total = pool ** draws
     return tuple(c / total for c in counts)
 
@@ -55,7 +62,8 @@ def hit_distribution(ticket: list[int], rules: GameRules) -> list[float]:
         return hypergeom_distribution(pool, drawn, distinct)
     if pool ** drawn > 200_000:
         raise ValueError("draw space too large for exact enumeration")
-    return list(_with_replacement_distribution(pool, drawn, distinct))
+    multiplicities = tuple(sorted(Counter(int(n) for n in ticket).values(), reverse=True))
+    return list(_with_replacement_distribution(pool, drawn, multiplicities))
 
 
 def expected_hits(pmf: list[float]) -> float:

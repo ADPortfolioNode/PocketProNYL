@@ -28,6 +28,8 @@ verified against draws the tuning never saw.
 
 from __future__ import annotations
 
+from collections import Counter
+
 import json
 import logging
 import os
@@ -37,6 +39,7 @@ import uuid
 from datetime import datetime, timezone
 
 from prediction.config.loader import game_rules_from_config
+from prediction.metrics.evaluator import partial_hits
 from prediction.core.types import Draw
 from services import accuracy_stats, game_odds
 from services.graded_reweight import (
@@ -130,8 +133,8 @@ def _score_trial(game: str, rules, ticket_numbers: list[int], ticket_bonus: list
                  history_draws_used: int, run_id: str, target_index: int | None = None,
                  as_of_draw: Draw | None = None) -> dict:
     """Grade one retro pick with the live grader's scoring rules."""
-    hits_set = sorted(set(ticket_numbers) & set(target.primary))
-    hits = len(hits_set)
+    hits_set = sorted((Counter(ticket_numbers) & Counter(target.primary)).elements())
+    hits = partial_hits(ticket_numbers, target.primary)
     bonus_hit = None
     if game in _BONUS_POOL_GAMES and ticket_bonus and target.bonus:
         bonus_hit = int(ticket_bonus[0]) == int(target.bonus[0])

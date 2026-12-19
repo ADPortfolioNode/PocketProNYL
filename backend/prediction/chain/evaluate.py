@@ -37,6 +37,7 @@ from prediction.core.types import Draw
 from prediction.metrics.evaluator import (
     DEFAULT_SIGNIFICANCE_ALPHA,
     champion_challenger_decision,
+    partial_hits,
     paired_permutation_p_value,
     random_baseline_metrics,
     random_hits_p_value,
@@ -45,7 +46,7 @@ from prediction.metrics.evaluator import (
 
 
 def _hits(ticket: list[int], draw: Draw) -> int:
-    return len(set(ticket) & set(draw.primary))
+    return partial_hits(ticket, draw.primary)
 
 
 def _side(hits: list[int], draws: list[Draw], rules) -> dict:
