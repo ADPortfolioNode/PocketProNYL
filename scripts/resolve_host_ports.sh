@@ -16,6 +16,42 @@
 
 # Space-separated list of ports already chosen in this run.
 RESERVED_HOST_PORTS=""
+NYG_PYTHON=""; NYG_PYTHON_CHECKED=""
+
+# Bounded runner: nyg_run_bounded SECONDS command... (124 = timed out).
+# Shell functions take the background path (timeout cannot run them).
+nyg_run_bounded() {
+    local limit="$1"; shift
+    if [ "$(type -t "$1" 2>/dev/null)" != "function" ]; then
+        if command -v timeout >/dev/null 2>&1; then timeout "$limit" "$@"; return $?; fi
+        if command -v gtimeout >/dev/null 2>&1; then gtimeout "$limit" "$@"; return $?; fi
+    fi
+    "$@" & local pid=$! waited=0
+    while kill -0 "$pid" 2>/dev/null; do
+        if [ "$waited" -ge "$limit" ]; then
+            kill "$pid" 2>/dev/null; sleep 2; kill -9 "$pid" 2>/dev/null
+            wait "$pid" 2>/dev/null; return 124
+        fi
+        sleep 1; waited=$((waited + 1))
+    done
+    wait "$pid"; return $?
+}
+
+# Proven Python only: on Windows Git Bash "python3" can be the Microsoft
+# Store stub (hangs/opens Store). Try py, python, python3; each must pass
+# a bounded real run. Cached for the whole start.
+nyg_python() {
+    if [ -n "$NYG_PYTHON_CHECKED" ]; then printf '%s' "$NYG_PYTHON"; return 0; fi
+    NYG_PYTHON_CHECKED=1
+    local cand
+    for cand in py python python3; do
+        if command -v "$cand" >/dev/null 2>&1 && \
+           nyg_run_bounded 5 "$cand" -c "pass" >/dev/null 2>&1; then
+            NYG_PYTHON="$cand"; break
+        fi
+    done
+    printf '%s' "$NYG_PYTHON"
+}
 
 port_is_reserved() {
     case " ${RESERVED_HOST_PORTS} " in
@@ -40,20 +76,14 @@ valid_port_number() {
 # 2 = could not test on this machine.
 bind_test_port() {
     local port="$1"
-    local py=""
-    local candidate
-    for candidate in python3 python py; do
-        if command -v "${candidate}" >/dev/null 2>&1; then
-            py="${candidate}"
-            break
-        fi
-    done
+    local py
+    py="$(nyg_python)"
 
     if [ -n "${py}" ]; then
         # Exit 0 = we could bind (free), 1 = bind refused (busy).
         # Any other exit means the test itself failed -> unknown.
         local rc=0
-        "${py}" -c '
+        nyg_run_bounded 5 "${py}" -c '
 import socket, sys
 port = int(sys.argv[1])
 for host in ("0.0.0.0", "127.0.0.1"):
@@ -78,8 +108,8 @@ sys.exit(0)
             if command -v powershell.exe >/dev/null 2>&1; then
                 # TcpListener bind test: exit 0 = free, 1 = busy.
                 local rc=0
-                powershell.exe -NoProfile -Command \
-                    "try { \$l = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Any, ${port}); \$l.Start(); \$l.Stop(); exit 0 } catch { exit 1 }" \
+                nyg_run_bounded 10 powershell.exe -NoProfile -NonInteractive -Command \
+                    "try { foreach (\$a in @('0.0.0.0','127.0.0.1')) { \$l=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Parse(\$a),${port}); \$l.Start(); \$l.Stop() }; exit 0 } catch { exit 1 }" \
                     >/dev/null 2>&1 || rc=$?
                 case "${rc}" in
                     0) return 1 ;;
@@ -91,14 +121,14 @@ sys.exit(0)
     esac
 
     if command -v ss >/dev/null 2>&1; then
-        if ss -ltn 2>/dev/null | grep -qE ":${port}[[:space:]]"; then
+        if nyg_run_bounded 5 ss -ltn 2>/dev/null | grep -qE ":${port}[[:space:]]"; then
             return 0
         fi
         return 1
     fi
 
     if command -v netstat >/dev/null 2>&1; then
-        if netstat -ltn 2>/dev/null | grep -qE ":${port}[[:space:]]"; then
+        if nyg_run_bounded 5 netstat -ltn 2>/dev/null | grep -qE ":${port}[[:space:]]"; then
             return 0
         fi
         return 1
@@ -119,7 +149,7 @@ host_port_in_use() {
         # A created-but-not-running container still holds its published
         # port mapping, and Docker refuses the bind even though nothing
         # listens yet. `docker ps -a` covers running containers too.
-        if docker ps -a --format '{{.Ports}}' 2>/dev/null | grep -qE ":${port}->"; then
+        if nyg_run_bounded 10 docker ps -a --format '{{.Ports}}' 2>/dev/null | grep -qE ":${port}->"; then
             return 0
         fi
     fi

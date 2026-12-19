@@ -32,9 +32,9 @@ COMPOSE_CMD=""
 
 choose_compose_command() {
     # Prefer 'docker compose' (v2) but fall back to 'docker-compose' (v1)
-    if command docker compose version >/dev/null 2>&1; then
+    if nyg_run_bounded 15 docker compose version >/dev/null 2>&1; then
         COMPOSE_CMD_ARRAY=(docker compose -f docker-compose.yml)
-    elif command -v docker-compose >/dev/null 2>&1 && command docker-compose version >/dev/null 2>&1; then
+    elif command -v docker-compose >/dev/null 2>&1 && nyg_run_bounded 15 docker-compose version >/dev/null 2>&1; then
         COMPOSE_CMD_ARRAY=(docker-compose -f docker-compose.yml)
     else
         echo "ERROR: Neither 'docker compose' nor 'docker-compose' commands are available." >&2
@@ -49,6 +49,56 @@ compose_cmd() {
         choose_compose_command
     fi
     "${COMPOSE_CMD_ARRAY[@]}" "$@"
+}
+
+# Start one service with +1 retry: if Docker says the port is taken
+# (probe/Docker disagree on Windows, or a holder appeared after the
+# check), bump that service's port by one, re-resolve all ports, and
+# retry — bounded 10, plain busy words, never stop the other app.
+# $1 service, $2.. port var names for that service.
+compose_up_retry() {
+    local svc="$1"; shift
+    local attempt=0 rc log var val bumped
+    while :; do
+        log="$(mktemp)"
+        rc=0
+        nyg_run_bounded 900 compose_cmd up -d "${svc}" >"${log}" 2>&1 || rc=$?
+        cat "${log}"
+        [ -n "${NYG_MONITOR_LOG:-}" ] && cat "${log}" >> "${NYG_MONITOR_LOG}"
+        if [ "${rc}" -eq 0 ]; then rm -f "${log}"; return 0; fi
+        if [ "${rc}" -eq 124 ]; then
+            rm -f "${log}"
+            echo "Docker took too long starting ${svc} and this stopped waiting. Check Docker Desktop is running, then run ./start.sh again." >&2
+            return 1
+        fi
+        if grep -qiE "port is already allocated|address already in use|bind.*failed|ports are not available" "${log}" \
+            && [ "${attempt}" -lt 10 ]; then
+            attempt=$((attempt + 1)); bumped=""
+            for var in "$@"; do
+                val="${!var:-}"
+                if [ -n "${val}" ] && grep -q ":${val}" "${log}"; then bumped="${val}"; break; fi
+            done
+            [ -z "${bumped}" ] && bumped="${!1:-0}"
+            rm -f "${log}"
+            # Re-resolve ONLY this service's port: earlier services are
+            # already running on their ports, and a full re-resolve
+            # would read our own backend/Chroma as foreign holders and
+            # move them out from under the running stack.
+            local chosen rc2=0
+            chosen=$(find_free_host_port "$((bumped + 1))" 20) || rc2=$?
+            if [ "${rc2}" -ne 0 ] || [ -z "${chosen}" ]; then
+                echo "PocketProNYGames could not find a free port for ${svc} nearby. Nothing else was stopped." >&2
+                return 1
+            fi
+            echo "Port ${bumped} is busy — using ${chosen} for ${svc} instead. Nothing else was stopped."
+            for var in "$@"; do export "${var}=${chosen}"; done
+            reserve_host_port "${chosen}"
+            assign_resolved_ports
+            continue
+        fi
+        rm -f "${log}"
+        return 1
+    done
 }
 
 is_windows_shell() {
@@ -67,15 +117,15 @@ wait_for_service() {
     
     for i in $(seq 1 ${max_checks}); do
         local container_id container
-        container_id=$(compose_cmd ps -q "${svc_name}" 2>/dev/null || true)
+        container_id=$(nyg_run_bounded 10 compose_cmd ps -q "${svc_name}" 2>/dev/null || true)
         container=""
 
         if [ -n "${container_id}" ]; then
-            container=$(docker inspect --format '{{.Name}}' "${container_id}" 2>/dev/null | sed 's#^/##' || true)
+            container=$(nyg_run_bounded 10 docker inspect --format '{{.Name}}' "${container_id}" 2>/dev/null | sed 's#^/##' || true)
         fi
 
         if [ -z "${container}" ]; then
-            container=$(docker ps -a --filter "name=${container_name}" --format "{{.Names}}" | head -n1 || true)
+            container=$(nyg_run_bounded 10 docker ps -a --filter "name=${container_name}" --format "{{.Names}}" | head -n1 || true)
         fi
 
         if [ -z "${container}" ]; then
@@ -85,18 +135,18 @@ wait_for_service() {
         fi
 
         local status
-        status=$(docker ps -a --filter "name=${container}" --format "{{.Status}}" | head -n1 || true)
+        status=$(nyg_run_bounded 10 docker ps -a --filter "name=${container}" --format "{{.Status}}" | head -n1 || true)
 
         if echo "${status}" | grep -qE "Exited|Dead"; then
             echo "✗ ERROR: ${svc_name} container (${container}) has exited unexpectedly." >&2
             echo "--- LOGS FOR ${container} ---" >&2
-            docker logs "${container}" --tail 100 || true
+            nyg_run_bounded 20 docker logs "${container}" --tail 100 || true
             echo "--------------------------------" >&2
             return 1
         fi
 
         local health
-        health=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "${container}" 2>/dev/null || true)
+        health=$(nyg_run_bounded 10 docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "${container}" 2>/dev/null || true)
         if [ -n "${health}" ]; then
             if [ "${health}" = "healthy" ]; then
                 echo "✓ ${svc_name} -> ${container} is healthy."
@@ -105,7 +155,7 @@ wait_for_service() {
             if [ "${health}" = "unhealthy" ]; then
                 echo "✗ ERROR: ${svc_name} container (${container}) has become unhealthy." >&2
                 echo "--- LOGS FOR ${svc_name} ---" >&2
-                docker logs "${container}" --tail 100 || true
+                nyg_run_bounded 20 docker logs "${container}" --tail 100 || true
                 echo "--------------------------------" >&2
                 return 1
             fi
@@ -125,9 +175,9 @@ wait_for_service() {
 
     echo "✗ ERROR: Timed out waiting for ${svc_name} to become ready." >&2
     echo "--- STATUS OF ${svc_name} ---" >&2
-    compose_cmd ps "${svc_name}" >&2
+    nyg_run_bounded 20 compose_cmd ps "${svc_name}" >&2 || true
     echo "--- LOGS FOR ${svc_name} ---" >&2
-    compose_cmd logs --tail 100 "${svc_name}" >&2
+    nyg_run_bounded 20 compose_cmd logs --tail 100 "${svc_name}" >&2 || true
     echo "------------------------------------" >&2
     return 1
 }
@@ -176,7 +226,7 @@ check_docker_version() {
     fi
 
     echo "Pinging Docker daemon..."
-    if ! docker info >/dev/null 2>&1; then
+    if ! nyg_run_bounded 15 docker info >/dev/null 2>&1; then
         echo "ERROR: Could not connect to the Docker daemon." >&2
         echo "Please ensure the Docker Desktop application is running." >&2
         exit 1
@@ -184,8 +234,8 @@ check_docker_version() {
     echo "✓ Docker daemon is responsive."
 
     local client_ver server_ver
-    client_ver=$(docker version --format '{{.Client.APIVersion}}' 2>/dev/null)
-    server_ver=$(docker version --format '{{.Server.APIVersion}}' 2>/dev/null)
+    client_ver=$(nyg_run_bounded 10 docker version --format '{{.Client.APIVersion}}' 2>/dev/null)
+    server_ver=$(nyg_run_bounded 10 docker version --format '{{.Server.APIVersion}}' 2>/dev/null)
 
     if [ -z "${client_ver}" ] || [ -z "${server_ver}" ]; then
         echo "WARNING: Could not determine Docker client/server API version."
@@ -266,9 +316,9 @@ wait_for_ingestion_completion() {
     echo "    You can monitor detailed progress at: ${backend_url}/api/startup_status"
 
     while [ "${elapsed}" -lt "${max_wait_seconds}" ]; do
-        status_json=$(curl -s -f "${backend_url}/api/startup_status" || echo "{}")
+        status_json=$(curl -s -f --connect-timeout 2 --max-time 5 "${backend_url}/api/startup_status" || echo "{}")
 
-        parsed_status=$(echo "$status_json" | python -c "import sys, json; d=json.load(sys.stdin); print('%s|%s|%s|%s' % (d.get('status', 'pending'), d.get('progress', 0), d.get('total', 0), d.get('current_game', 'N/A')))" 2>/dev/null || echo "pending|0|0|N/A")
+        parsed_status=$(echo "$status_json" | "$(nyg_python)" -c "import sys, json; d=json.load(sys.stdin); print('%s|%s|%s|%s' % (d.get('status', 'pending'), d.get('progress', 0), d.get('total', 0), d.get('current_game', 'N/A')))" 2>/dev/null || echo "pending|0|0|N/A")
         IFS='|' read -r status progress total current_game <<< "$parsed_status"
 
         if [[ "$status" == "completed" ]]; then
@@ -336,7 +386,7 @@ monitor_startup_with_regression_tests() {
     fi
     log_event "SUCCESS" "Docker command available"
     
-    if ! docker info >/dev/null 2>&1; then
+    if ! nyg_run_bounded 15 docker info >/dev/null 2>&1; then
         log_event "ERROR" "Docker daemon not responding"
         return 1
     fi
@@ -349,7 +399,7 @@ monitor_startup_with_regression_tests() {
     # not look like a foreign app holding the ports. Never prune or
     # remove anything belonging to another app.
     log_event "INFO" "Stopping this app's own containers..."
-    compose_cmd down --remove-orphans 2>/dev/null || true
+    nyg_run_bounded 120 compose_cmd down --remove-orphans 2>/dev/null || true
     log_event "SUCCESS" "Own stack stopped (saved data kept)"
 
     log_event "INFO" "Resolving host ports..."
@@ -363,7 +413,7 @@ monitor_startup_with_regression_tests() {
     if [ "${BUILD}" = true ]; then
         log_event "INFO" "Starting Docker image build with --no-cache..."
         local build_start=$(date +%s)
-        if ! compose_cmd build --no-cache 2>&1 | tee -a "$monitor_log"; then
+        if ! nyg_run_bounded 1800 compose_cmd build --no-cache > >(tee -a "$monitor_log") 2>&1; then
             log_event "ERROR" "Docker build failed"
             return 1
         fi
@@ -386,10 +436,10 @@ monitor_startup_with_regression_tests() {
     detect_and_export_wifi
     log_event "INFO" "Starting Chroma service..."
     local chroma_start=$(date +%s)
-    if ! compose_cmd up -d chroma 2>&1 | tee -a "$monitor_log"; then
+    NYG_MONITOR_LOG="$monitor_log" compose_up_retry chroma CHROMA_PORT CHROMA_HOST_PORT || {
         log_event "ERROR" "Failed to start Chroma"
         return 1
-    fi
+    }
     if ! wait_for_service chroma; then
         log_event "ERROR" "Chroma health check failed"
         return 1
@@ -399,10 +449,10 @@ monitor_startup_with_regression_tests() {
     
     log_event "INFO" "Starting Backend service..."
     local backend_start=$(date +%s)
-    if ! compose_cmd up -d backend 2>&1 | tee -a "$monitor_log"; then
+    NYG_MONITOR_LOG="$monitor_log" compose_up_retry backend BACKEND_PORT BACKEND_HOST_PORT || {
         log_event "ERROR" "Failed to start Backend"
         return 1
-    fi
+    }
     if ! wait_for_service backend; then
         log_event "ERROR" "Backend health check failed"
         return 1
@@ -412,10 +462,10 @@ monitor_startup_with_regression_tests() {
     
     log_event "INFO" "Starting Frontend service..."
     local frontend_start=$(date +%s)
-    if ! compose_cmd up -d frontend 2>&1 | tee -a "$monitor_log"; then
+    NYG_MONITOR_LOG="$monitor_log" compose_up_retry frontend FRONTEND_PORT FRONTEND_HOST_PORT || {
         log_event "ERROR" "Failed to start Frontend"
         return 1
-    fi
+    }
     if ! wait_for_service frontend 90 5; then
         log_event "ERROR" "Frontend health check failed"
         return 1
@@ -438,8 +488,8 @@ monitor_startup_with_regression_tests() {
     local last_status=""
     
     while [ $elapsed -lt $max_wait ]; do
-        status_json=$(curl -s -f "http://${BIND_HOST_FOR_CURL}:${BACKEND_PORT}/api/startup_status" 2>/dev/null || echo "{}")
-        status=$(echo "$status_json" | python -c "import sys, json; print(json.load(sys.stdin).get('status', 'pending'))" 2>/dev/null || echo "pending")
+        status_json=$(curl -s -f --connect-timeout 2 --max-time 5 "http://${BIND_HOST_FOR_CURL}:${BACKEND_PORT}/api/startup_status" 2>/dev/null || echo "{}")
+        status=$(echo "$status_json" | "$(nyg_python)" -c "import sys, json; print(json.load(sys.stdin).get('status', 'pending'))" 2>/dev/null || echo "pending")
         
         if [ "$status" != "$last_status" ]; then
             log_event "INFO" "Ingestion status: ${status}"
@@ -508,9 +558,9 @@ if [ "${TEST_REQUESTED}" = true ]; then
     report_file="regression_test_report_${timestamp}.txt"
     
     if command -v powershell.exe &> /dev/null; then
-        powershell.exe -ExecutionPolicy Bypass -File "${SCRIPT_DIR}/production_test.ps1" -WriteFile -Verbose 2>&1 | tee "$report_file"
+        nyg_run_bounded 1800 powershell.exe -ExecutionPolicy Bypass -File "${SCRIPT_DIR}/production_test.ps1" -WriteFile -Verbose 2>&1 | tee "$report_file"
     elif command -v pwsh &> /dev/null; then
-        pwsh -ExecutionPolicy Bypass -File "${SCRIPT_DIR}/production_test.ps1" -WriteFile -Verbose 2>&1 | tee "$report_file"
+        nyg_run_bounded 1800 pwsh -ExecutionPolicy Bypass -File "${SCRIPT_DIR}/production_test.ps1" -WriteFile -Verbose 2>&1 | tee "$report_file"
     else
         echo "ERROR: PowerShell not found. Cannot run production tests." >&2
         exit 1
@@ -527,13 +577,13 @@ if [ "${DOWN}" = true ]; then
     # Stop only this app. Saved data stays put — wiping data is
     # --reset only, never a side effect of stopping.
     echo "Stopping PocketProNYGames (your saved data is kept)..."
-    compose_cmd down --remove-orphans
+    nyg_run_bounded 120 compose_cmd down --remove-orphans
     echo "✓ PocketProNYGames is stopped. Your saved data is kept."
     exit 0
 fi
 
 echo "Stopping this app's own containers first (nothing else is stopped)..."
-compose_cmd down --remove-orphans 2>/dev/null || true
+nyg_run_bounded 120 compose_cmd down --remove-orphans 2>/dev/null || true
 
 sleep 2
 
@@ -547,8 +597,8 @@ echo "Ports for this run: web page=${FRONTEND_PORT}, app data=${BACKEND_PORT}, s
 
 if [ "${BUILD}" = true ]; then
     echo "Building images with --no-cache..."
-    if ! compose_cmd build --no-cache; then
-        echo "ERROR: Build failed." >&2
+    if ! nyg_run_bounded 1800 compose_cmd build --no-cache; then
+        echo "ERROR: Build failed or took too long. Is Docker Desktop running?" >&2
         exit 1
     fi
 fi
@@ -570,32 +620,32 @@ detect_and_export_wifi
 echo "Starting services in dependency order..."
 
 echo "  Starting chroma..."
-if ! compose_cmd up -d chroma; then
-    echo "ERROR: 'docker compose up chroma' failed." >&2
+if ! compose_up_retry chroma CHROMA_PORT CHROMA_HOST_PORT; then
+    echo "ERROR: 'docker compose up chroma' failed. Is Docker Desktop running?" >&2
     exit 1
 fi
 wait_for_service chroma || exit 1
 
 echo "  Starting backend..."
-if ! compose_cmd up -d backend; then
-    echo "ERROR: 'docker compose up backend' failed." >&2
+if ! compose_up_retry backend BACKEND_PORT BACKEND_HOST_PORT; then
+    echo "ERROR: 'docker compose up backend' failed. Is Docker Desktop running?" >&2
     exit 1
 fi
 wait_for_service backend || exit 1
 
 echo "  Starting frontend..."
-if ! compose_cmd up -d frontend; then
-    echo "ERROR: 'docker compose up frontend' failed." >&2
+if ! compose_up_retry frontend FRONTEND_PORT FRONTEND_HOST_PORT; then
+    echo "ERROR: 'docker compose up frontend' failed. Is Docker Desktop running?" >&2
     exit 1
 fi
 wait_for_service frontend 90 5 || exit 1
 
-if ! compose_cmd ps >/dev/null; then
+if ! nyg_run_bounded 20 compose_cmd ps >/dev/null; then
     echo "ERROR: 'docker compose up' failed." >&2
     echo "---" >&2
-    compose_cmd ps >&2
+    nyg_run_bounded 20 compose_cmd ps >&2 || true
     echo "---" >&2
-    compose_cmd logs --tail 50 >&2
+    nyg_run_bounded 20 compose_cmd logs --tail 50 >&2 || true
     echo "---" >&2
     exit 1
 fi
@@ -613,7 +663,7 @@ echo "  http://127.0.0.1:${FRONTEND_PORT}"
 print_wifi_link "${FRONTEND_PORT}"
 echo ""
 echo "Container Status:"
-compose_cmd ps
+nyg_run_bounded 20 compose_cmd ps || true
 
 trigger_startup_init
 
@@ -625,7 +675,7 @@ else
     wait_for_ingestion_completion
 
     backend_url="http://${BIND_HOST_FOR_CURL}:${BACKEND_PORT}"
-    if ! POCKETPRO_API_BASE="$backend_url" python test_all_workflows.py; then
+    if ! POCKETPRO_API_BASE="$backend_url" "$(nyg_python)" test_all_workflows.py; then
         echo "✗ WARNING: End-to-end workflow verification failed." >&2
         echo "  A core workflow (like training or prediction) has an issue." >&2
         echo "  The application stack is still running. You can proceed with manual testing." >&2
