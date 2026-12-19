@@ -71,39 +71,3 @@ test('error or stalled status reads a plain-language failure', () => {
   renderHeader(['/'], { status: 'ingesting', stalled: true, percent_complete: 10 });
   expect(container.textContent).toContain("Game data didn’t load");
 });
-
-describe('clickable WiFi phone link in the header', () => {
-  const originalFetch = global.fetch;
-  afterEach(() => { global.fetch = originalFetch; });
-
-  test('shows a clickable phone link with LAN IP and current port', async () => {
-    global.fetch = jest.fn(() => Promise.resolve({
-      ok: true,
-      json: () => Promise.resolve({ app: 'PocketProNYGames', lan_ip: '192.168.1.42' }),
-    }));
-    renderHeader();
-    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
-    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
-    const link = Array.from(container.querySelectorAll('a'))
-      .find((a) => a.textContent.includes('Open on your phone (same WiFi):'));
-    expect(link).not.toBeUndefined();
-    const port = window.location.port ? `:${window.location.port}` : '';
-    expect(link.getAttribute('href')).toBe(`http://192.168.1.42${port}/`);
-    expect(link.textContent).toContain(`http://192.168.1.42${port}`);
-    expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('/api/wifi-link'));
-  });
-
-  test('no WiFi address: plain words, no invented link', async () => {
-    global.fetch = jest.fn(() => Promise.resolve({
-      ok: true,
-      json: () => Promise.resolve({ app: 'PocketProNYGames', lan_ip: null }),
-    }));
-    renderHeader();
-    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
-    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
-    expect(container.textContent).toContain('could not find your WiFi address');
-    const link = Array.from(container.querySelectorAll('a'))
-      .find((a) => a.textContent.includes('Open on your phone'));
-    expect(link).toBeUndefined();
-  });
-});

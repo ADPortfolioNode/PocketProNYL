@@ -4,8 +4,7 @@
   Reliable Windows startup for the PocketPro:NYL Docker stack.
 
 .DESCRIPTION
-  - Frontend publishes on 0.0.0.0 so a phone on the same WiFi can open
-    the printed phone link; backend/Chroma stay on 127.0.0.1 only
+  - Binds published ports to 127.0.0.1 (see DOCKER_BIND_HOST in .env)
   - Staged compose up: chroma -> backend -> frontend
   - Verifies HTTP from the Windows host and retries on Docker port-forward glitches
 
@@ -93,74 +92,6 @@ function Read-PresetPort([string[]]$Names, [int]$Default) {
         }
     }
     return $Default
-}
-
-# WiFi / LAN address for the phone link. Best-effort, never fatal:
-# loopback, APIPA (169.254.x.x), CGNAT/Tailscale (100.64-127.x.x) and
-# virtual adapters (WSL, Hyper-V, Docker, VMware, VPN...) are ignored;
-# WiFi wins over Ethernet. POCKETPRONYGAMES_LAN_IP overrides detection.
-function Test-LanIpUsable([string]$Ip) {
-    $parts = $Ip -split '\.'
-    if ($parts.Count -ne 4) { return $false }
-    foreach ($part in $parts) {
-        $n = 0
-        if (-not [int]::TryParse($part, [ref]$n) -or $n -lt 0 -or $n -gt 255) { return $false }
-    }
-    $o1 = [int]$parts[0]; $o2 = [int]$parts[1]
-    if ($o1 -eq 0 -or $o1 -eq 127 -or $o1 -ge 224) { return $false }
-    if ($o1 -eq 169 -and $o2 -eq 254) { return $false }
-    if ($o1 -eq 100 -and $o2 -ge 64 -and $o2 -le 127) { return $false }
-    if ($o1 -eq 192 -and $o2 -eq 0) { return $false }
-    return $true
-}
-function Get-LanIpScore([string]$Ip, [string]$Adapter) {
-    if (-not (Test-LanIpUsable $Ip)) { return -1 }
-    $a = $Adapter.ToLowerInvariant()
-    if ($a -match 'virtual|vmware|virtualbox|hyper-v|vethernet|docker|wsl|loopback|bluetooth|tunnel|tailscale|zerotier|hamachi|pseudo|teredo|isatap|vpn') { return -1 }
-    $parts = $Ip -split '\.'
-    $o1 = [int]$parts[0]; $o2 = [int]$parts[1]
-    $score = 10
-    if ($o1 -eq 192 -and $o2 -eq 168) { $score = 100 }
-    elseif ($o1 -eq 10) { $score = 90 }
-    elseif ($o1 -eq 172 -and $o2 -ge 16 -and $o2 -le 31) { $score = 80 }
-    if ($a -match 'wi-fi|wifi|wireless|wlan') { $score += 30 }
-    elseif ($a -match 'ethernet') { $score += 20 }
-    return $score
-}
-function Get-LanIp {
-    try {
-        $override = [Environment]::GetEnvironmentVariable("POCKETPRONYGAMES_LAN_IP")
-        if ([string]::IsNullOrWhiteSpace($override)) { $override = Read-DotEnvValue "POCKETPRONYGAMES_LAN_IP" "" }
-        if (-not [string]::IsNullOrWhiteSpace($override) -and (Test-LanIpUsable $override.Trim())) {
-            return $override.Trim()
-        }
-        $best = ""; $bestScore = -1
-        foreach ($addr in (Get-NetIPAddress -AddressFamily IPv4 -ErrorAction Stop)) {
-            $score = Get-LanIpScore $addr.IPAddress $addr.InterfaceAlias
-            if ($score -gt $bestScore) { $bestScore = $score; $best = $addr.IPAddress }
-        }
-        if ($bestScore -ge 0) { return $best }
-    } catch { }
-    try {
-        $best = ""; $bestScore = -1; $adapter = ""
-        foreach ($line in (ipconfig)) {
-            if ($line -match '^\S.*adapter.*:\s*$') { $adapter = $line }
-            elseif ($line -match 'IPv4 Address[^:]*:\s*([0-9.]+)') {
-                $score = Get-LanIpScore $Matches[1] $adapter
-                if ($score -gt $bestScore) { $bestScore = $score; $best = $Matches[1] }
-            }
-        }
-        if ($bestScore -ge 0) { return $best }
-    } catch { }
-    return ""
-}
-function Write-WifiLink([int]$FrontendPort) {
-    if (-not [string]::IsNullOrWhiteSpace($script:LanIp)) {
-        Write-Host "  Open on your phone (same WiFi): http://$($script:LanIp):$FrontendPort" -ForegroundColor Green
-        Write-Host "  Anyone on the same WiFi can open that link too - only use it on a network you trust." -ForegroundColor Gray
-    } else {
-        Write-Host "  Open on your phone (same WiFi): could not find your WiFi address - use the localhost link on this computer" -ForegroundColor Yellow
-    }
 }
 
 function Wait-DockerDaemon([int]$MaxSeconds = 180) {
@@ -297,8 +228,6 @@ $env:BACKEND_PORT = "$backendPort"; $env:BACKEND_HOST_PORT = "$backendPort"
 $env:CHROMA_PORT = "$chromaPort"; $env:CHROMA_HOST_PORT = "$chromaPort"
 Write-Host "  ports     : frontend=$frontendPort backend=$backendPort chroma=$chromaPort"
 Write-Host "  app URL   : http://${bindHost}:${frontendPort}/" -ForegroundColor Green
-$script:LanIp = Get-LanIp
-if (-not [string]::IsNullOrWhiteSpace($script:LanIp)) { $env:POCKETPRONYGAMES_LAN_IP = $script:LanIp }
 
 if ($Build) {
     Write-Step "Building images"
@@ -381,7 +310,6 @@ try {
 Write-Step "Stack healthy"
 Invoke-Compose @("ps")
 Write-Host "`nApp ready: $($result.FrontendUrl)" -ForegroundColor Green
-Write-WifiLink $frontendPort
 Write-Host "Use http://${bindHost}:${frontendPort}/ (not localhost) if you see timeouts on Windows." -ForegroundColor Gray
 
 if ($Test) {

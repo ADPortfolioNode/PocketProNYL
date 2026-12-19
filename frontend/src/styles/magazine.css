@@ -113,24 +113,6 @@ body {
   background: var(--copper);
 }
 
-.magazine-wifi-link {
-  color: var(--copper);
-  font-size: 0.82rem;
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-  overflow-wrap: anywhere;
-}
-
-.magazine-wifi-link:hover {
-  color: var(--cream);
-}
-
-.magazine-wifi-link.is-plain {
-  color: var(--ink-soft);
-  text-decoration: none;
-}
-
 .magazine-ingest {
   flex: 1;
   max-width: 28rem;

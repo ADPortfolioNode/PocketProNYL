@@ -132,3 +132,26 @@ def test_port_standard_shape():
     assert "port is already allocated" in start
     for svc in ("chroma", "backend", "frontend"):
         assert f"compose_up_retry {svc}" in start
+
+
+def test_localhost_only_no_wifi_link():
+    # Deo 2026-12-19: no WiFi/LAN links in the build; localhost only.
+    compose = read("docker-compose.yml")
+    for svc in ("${BACKEND_PORT:-${BACKEND_HOST_PORT:-5002}}:5000",
+                "${FRONTEND_PORT:-${FRONTEND_HOST_PORT:-3002}}:80",
+                "${CHROMA_PORT:-${CHROMA_HOST_PORT:-8001}}:8000"):
+        assert f'"127.0.0.1:{svc}"' in compose
+    assert "0.0.0.0:${" not in compose
+    for rel in ("start.sh", "start-windows.ps1", "docker-compose.yml",
+                "backend/main.py", "backend/routes/health.py",
+                "backend/middleware/auth.py",
+                "frontend/src/components/Header.js", "README.md",
+                ".env.example"):
+        text = read(rel).lower()
+        assert "wifi" not in text, rel
+        assert "lan_ip" not in text, rel
+        assert "phone link" not in text, rel
+    assert not os.path.exists(os.path.join(ROOT, "scripts/wifi_link.sh"))
+    assert not os.path.exists(
+        os.path.join(ROOT, "backend/services/wifi_link.py"))
+    assert 'host="127.0.0.1"' in read("backend/main.py")
