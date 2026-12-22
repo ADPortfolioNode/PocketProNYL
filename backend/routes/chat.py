@@ -169,10 +169,24 @@ async def chat(request: ChatRequest):
         local = local_reply(intent, game=request.game)
         if local is not None and not request.tool:
             text, action = local
+            uncertainty = None
+            if intent in ("open:predict", "open:roi") and request.game \
+                    and not is_all_games_scope(request.game):
+                try:
+                    import asyncio as _asyncio
+                    from services.accuracy_report import build_accuracy_report
+                    from utils.validation import _require_game_key
+                    _report = await _asyncio.to_thread(
+                        build_accuracy_report, _require_game_key(request.game), 3,
+                        include_backtest=False)
+                    uncertainty = _report.get("uncertainty")
+                except Exception:
+                    uncertainty = None  # honest absence, never invented numbers
             return ChatResponse(
                 response=text, sources=[], context_used=False, sources_count=0,
                 lm_provider="concierge", intent=intent, action=action,
-                inference=infer(intent, game=request.game, provider="concierge"),
+                inference=infer(intent, game=request.game, provider="concierge",
+                                uncertainty=uncertainty),
                 timeline=timeline(intent),
                 rag_trace={"rag_enabled": request.use_rag, "retrieval": "skipped",
                            "reason": "concierge answered from the app itself",

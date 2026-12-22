@@ -97,7 +97,7 @@ def timeline(intent, *, tool=None, sources_count=0, provider=None, fallback=Fals
 
 
 def infer(intent, *, game=None, sources_count=0, scope=None, provider=None,
-          fallback=False, tool=None, retrieval=None):
+          fallback=False, tool=None, retrieval=None, uncertainty=None):
     """Always an inference: evidence cited, or honest none + next move."""
     where = scope or game or "all games"
     if tool:
@@ -130,13 +130,17 @@ def infer(intent, *, game=None, sources_count=0, scope=None, provider=None,
         text = (f"I infer there is no saved evidence for that in {where} yet — honest none, not a no. "
                 "Load past results for the game, or name a game, and I will answer from real draws.")
         evidence = ["sources:0", f"scope:{where}"]
-    return {
+    out = {
         "always_infers": True,
         "inference": text,
         "evidence": evidence,
         "provider": provider,
         "fallback": bool(fallback),
     }
+    if uncertainty:
+        out["uncertainty"] = uncertainty
+        out["evidence"] = evidence + [f"graded:{uncertainty.get('sample_size', 0)}"]
+    return out
 
 
 def local_reply(intent, *, game=None):

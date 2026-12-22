@@ -144,3 +144,23 @@ def test_bridge_grades_live_plus_history(monkeypatch, tmp_path):
     assert report["data_label"] == "Real"
     assert report["pooled_last"]["graded"] == 2  # newest 3: pending + 2 graded
     assert report["pooled_all_time"]["graded"] == 4
+
+
+def test_selected_experiment_shows_following_draw_proof(monkeypatch, tmp_path):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    store = ExperimentStore(str(tmp_path / "experiments" / "experiments.json"))
+    store.save_experiment(_exp(
+        "predict-take5-proof", "2026-10-21T15:00:00-04:00", [1, 2, 3, 4, 5]))
+    report = build_experiment_accuracy(
+        "take5", 3, store=store, draws=DRAWS,
+        experiment_id="predict-take5-proof")
+    selected = report["selected_suggestion"]
+    assert selected["experiment_id"] == "predict-take5-proof"
+    assert selected["numbers"] == [1, 2, 3, 4, 5]
+    assert selected["actual_draw_date"] == "2026-10-21"
+    assert selected["actual_draw_session"] == "evening"
+    assert selected["actual_numbers"] == [1, 2, 3, 33, 34]
+    assert selected["matched_numbers"] == [1, 2, 3]
+    assert selected["hits"] == 3
+    assert "next available real draw" in report["proof_rule"]
+    assert "simulated and is not proof" in report["critical_distinction"]

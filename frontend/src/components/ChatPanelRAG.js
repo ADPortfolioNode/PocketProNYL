@@ -184,9 +184,17 @@ function ConciergeTimeline({ steps }) {
 
 function ConciergeInference({ inference }) {
   if (!inference?.inference) return null;
+  const u = inference.uncertainty;
   return (
     <div className="concierge-inference" aria-label="Concierge inference">
       <strong>Concierge inference:</strong> {inference.inference}
+      {u && (
+        <div aria-label="Measured uncertainty">
+          <strong>Measured uncertainty:</strong> {u.verdict}{' '}
+          Graded picks: {u.sample_size}; hits per pick {u.mean_hits ?? '—'} vs
+          chance {u.expected_mean_hits_by_chance ?? '—'}. {u.disclaimer}
+        </div>
+      )}
     </div>
   );
 }
