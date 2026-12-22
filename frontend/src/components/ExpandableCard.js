@@ -38,8 +38,9 @@ export default function ExpandableCard({
   onWidthChange = null,
   className = '',
   neonBorder = false,
+  alwaysExpanded = false,
 }) {
-  const expanded = Boolean(cardKey) && focusedCard === cardKey;
+  const expanded = alwaysExpanded || (Boolean(cardKey) && focusedCard === cardKey);
   const wasActiveRef = useRef(false);
 
   useEffect(() => {

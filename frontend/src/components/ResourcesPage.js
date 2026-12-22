@@ -3,6 +3,7 @@ import axios from 'axios';
 import { useSearchParams } from 'react-router-dom';
 import getApiBase from '../utils/apiBase';
 import IngestionProgressPanel from './IngestionProgressPanel';
+import ChatPanelRAG from './ChatPanelRAG';
 
 const RESOURCE_LINKS = [
   { key: 'official_site', label: 'NY Lottery Official Site' },
@@ -106,6 +107,12 @@ export default function ResourcesPage() {
   };
 
   return (
+    <>
+      <section aria-label="Talk to PocketPro" style={{ marginBottom: '1rem' }}>
+        <h2>Talk to PocketPro</h2>
+        <p>Chat is the face of the app on every page — tell it what to do and watch the timeline light up.</p>
+        <ChatPanelRAG game={focusedGame || null} isExpanded />
+      </section>
     <div className="resources-page">
       <h1>Program Resources</h1>
       <p className="lead">
@@ -245,5 +252,6 @@ export default function ResourcesPage() {
         </div>
       )}
     </div>
+    </>
   );
 }
