@@ -138,7 +138,8 @@ def read_prediction_experiments(game: str, store=None) -> list[dict]:
 
 
 def build_experiment_accuracy(game: str, last: int = 3, *, store=None,
-                              draws=None, loader=None) -> dict[str, Any]:
+                              draws=None, loader=None,
+                              experiment_id: str | None = None) -> dict[str, Any]:
     """Grade a game's experiment suggestions against ground-truth draws."""
     entries = read_prediction_experiments(game, store=store)
     # Experiment accuracy reads the canonical ground-truth table too:
@@ -156,6 +157,14 @@ def build_experiment_accuracy(game: str, last: int = 3, *, store=None,
     info = canonical["info"]
     last = max(1, min(int(last or 3), 50))
     recent = list(reversed(graded[-last:]))
+    selected = None
+    if experiment_id:
+        selected = next(
+            (row for row in graded
+             if row.get("id") == experiment_id
+             or row.get("experiment_id") == experiment_id),
+            None,
+        )
     real_recent = pooled_stats(recent, game)
     real_all = pooled_stats(graded, game)
     try:
@@ -181,6 +190,17 @@ def build_experiment_accuracy(game: str, last: int = 3, *, store=None,
             "the unbiased verdict; use both together."
         ),
         "suggestions": recent,
+        "selected_experiment_id": experiment_id,
+        "selected_suggestion": selected,
+        "proof_rule": (
+            "Every suggestion is judged against the next available real draw "
+            "after it was served. That following-draw comparison is the proof."
+        ),
+        "critical_distinction": (
+            "A training/backtest accuracy score is simulated and is not proof. "
+            "Reality is the suggestion beside the following real draw: matched "
+            "numbers, hits vs chance, or plainly pending if that draw is not in yet."
+        ),
         "pooled_last": real_recent,
         "pooled_all_time": real_all,
         "draws_loaded": info.get("draws_loaded"),

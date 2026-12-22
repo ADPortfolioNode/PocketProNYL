@@ -15,6 +15,7 @@ from services import accuracy_stats, game_odds
 from services.ground_truth_table import _merged_entries, canonical_game_rows
 from services.suggestion_grader import DrawLoader
 from services.suggestion_ledger import SuggestionLedger, suggestion_ledger
+from services.uncertainty import measured_uncertainty
 from config import GAME_CONFIGS
 
 __all__ = ["build_accuracy_report", "build_all_games_accuracy", "pooled_stats", "_merged_entries"]
@@ -202,6 +203,10 @@ def build_accuracy_report(
         "verified_draws_error": info.get("verified_draws_error"),
         "disclaimer": game_odds.PICKS_CANNOT_CHANGE_ODDS,
     }
+    report["uncertainty"] = measured_uncertainty(
+        real_all, graded,
+        {"primary_min": rules.primary_min, "primary_max": rules.primary_max},
+        backtest=report["backtest"])
     try:
         from prediction.chain.champion_store import champion_summary
 

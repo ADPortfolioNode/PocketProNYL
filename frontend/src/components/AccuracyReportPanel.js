@@ -122,7 +122,7 @@ export function SuggestionDetail({ suggestion, onClose }) {
   return (
     <div className="insight-stat mt-2" data-testid="suggestion-detail">
       <div className="d-flex align-items-center justify-content-between gap-2">
-        <strong>Suggestion detail</strong>
+        <strong>Suggestion vs reality</strong>
         <button type="button" className="insight-btn" onClick={onClose} data-testid="suggestion-detail-close">
           Close
         </button>
@@ -136,8 +136,13 @@ export function SuggestionDetail({ suggestion, onClose }) {
           : null}
       </div>
 
+      <div className="insight-muted mt-1">
+        Critical distinction: training/backtest scores are simulated. The proof is this
+        suggestion beside the next available real draw after it was served.
+      </div>
+
       <div className="mt-2">
-        <div className="insight-stat-label">Suggested numbers</div>
+        <div className="insight-stat-label">Suggestion</div>
         <div><Balls numbers={s.numbers} hits={s.matched_numbers || []} /></div>
         {(s.bonus_numbers || []).length > 0 && (
           <div className="insight-muted">Bonus: {(s.bonus_numbers || []).join(', ')}</div>
@@ -145,7 +150,7 @@ export function SuggestionDetail({ suggestion, onClose }) {
       </div>
 
       <div className="mt-2">
-        <div className="insight-stat-label">Target draw (immediate next draw after the suggestion)</div>
+        <div className="insight-stat-label">Next available draw (first real draw after the suggestion)</div>
         <div>
           {targetDate || '—'}
           {targetSession ? <span className="insight-muted"> · {targetSession}</span> : null}
@@ -154,7 +159,7 @@ export function SuggestionDetail({ suggestion, onClose }) {
       </div>
 
       <div className="mt-2">
-        <div className="insight-stat-label">Drawn</div>
+        <div className="insight-stat-label">Reality — drawn</div>
         {isGraded ? (
           <div>
             <Balls numbers={s.actual_numbers} hits={s.matched_numbers || []} />
@@ -216,6 +221,8 @@ export function AccuracyReportView({ report }) {
   const champion = report.model_champion;
   const suggestions = report.suggestions || [];
   const selected = suggestions.find((s) => rowKey(s) === selectedKey) || null;
+  const proofGraded = suggestions.filter((s) => s.status === 'graded').length;
+  const proofPending = suggestions.length - proofGraded;
   return (
     <div data-testid="accuracy-report">
       <div className="d-flex align-items-center gap-2 flex-wrap">
@@ -225,6 +232,14 @@ export function AccuracyReportView({ report }) {
         <span className="insight-muted">{report.data_label_note}</span>
       </div>
 
+      {suggestions.length > 0 && (
+        <p className="insight-muted mt-2 mb-0" data-testid="following-draw-proof-rule">
+          Proof rule: every suggestion below is compared with the next available real draw
+          after it was served — {proofGraded} graded, {proofPending} pending. Click any row
+          for suggestion vs reality. Training/backtest scores are simulated, not proof.
+        </p>
+      )}
+
       {suggestions.length === 0 ? (
         <p className="insight-muted mt-2 mb-0">No suggestions served for this game yet. Press Suggest first.</p>
       ) : (
@@ -232,9 +247,9 @@ export function AccuracyReportView({ report }) {
           <thead>
             <tr>
               <th>Suggested on</th>
-              <th>Expected draw</th>
-              <th>Suggested</th>
-              <th>Drawn</th>
+              <th>Next available draw</th>
+              <th>Suggestion</th>
+              <th>Reality — drawn</th>
               <th>Hits vs chance</th>
               <th>Tier</th>
               <th>p-value</th>
@@ -257,7 +272,7 @@ export function AccuracyReportView({ report }) {
                   }}
                   tabIndex={0}
                   aria-selected={isSelected}
-                  title="Click for detail"
+                  title="Click: suggestion vs following real draw"
                   style={{ cursor: 'pointer', background: isSelected ? 'var(--ip-line, #eee)' : undefined }}
                 >
                   <td>{s.suggestion_date || '—'}</td>
@@ -322,6 +337,32 @@ export function AccuracyReportView({ report }) {
         </div>
       )}
 
+      {report.uncertainty && (
+        <div className="insight-stat mt-2" data-testid="measured-uncertainty">
+          <div className="insight-stat-label">Measured uncertainty</div>
+          <p className="mb-1">{report.uncertainty.verdict}</p>
+          <div>
+            Graded picks: {report.uncertainty.sample_size} · hits per pick{' '}
+            {fmtNum(report.uncertainty.mean_hits, 3)} vs chance{' '}
+            {fmtNum(report.uncertainty.expected_mean_hits_by_chance, 3)} ·
+            exact p {fmtP(report.uncertainty.p_value_exact)}
+          </div>
+          {report.uncertainty.entropy && <div>{report.uncertainty.entropy.plain}</div>}
+          {report.uncertainty.conformal_style_set && (
+            <div>{report.uncertainty.conformal_style_set.plain}</div>
+          )}
+          {report.uncertainty.prime_mapping && (
+            <div>
+              Prime mapping: {Math.round(report.uncertainty.prime_mapping.pick_prime_share * 100)}%
+              of picks prime vs {Math.round(report.uncertainty.prime_mapping.pool_prime_share * 100)}%
+              of the pool. {report.uncertainty.prime_mapping.plain}
+            </div>
+          )}
+          <div>{report.uncertainty.correlation_disturbance?.plain}</div>
+          <div className="insight-muted">{report.uncertainty.disclaimer}</div>
+        </div>
+      )}
+
       <div className="insight-disclaimer">{report.disclaimer}</div>
     </div>
   );
@@ -374,7 +415,8 @@ export default function AccuracyReportPanel({ game, last = 3 }) {
         </button>
       </div>
       <p className="insight-muted mb-0 mt-1">
-        Grades the suggestions this app served for {game} against the real draws they targeted.
+        Every suggestion for {game} is compared with the next available real draw after it
+        was served. That following-draw comparison is the proof; simulated scores are labelled.
       </p>
       {loading && (
         <div className="mt-2">

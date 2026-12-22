@@ -46,6 +46,7 @@ async def get_experiments(limit: int = 100):
 async def experiment_accuracy(
     game: str = Query(...),
     last: int = Query(3, ge=1, le=50),
+    experiment_id: str | None = Query(None),
 ):
     """Grade a game's past experiment suggestions against real draws.
 
@@ -61,6 +62,8 @@ async def experiment_accuracy(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     try:
-        return await asyncio.to_thread(build_experiment_accuracy, game_key, last)
+        return await asyncio.to_thread(
+            build_experiment_accuracy, game_key, last,
+            experiment_id=experiment_id)
     except Exception as exc:
         return {"status": "error", "game": game_key, "message": str(exc)}

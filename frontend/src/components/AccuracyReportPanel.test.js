@@ -38,6 +38,13 @@ const report = (overrides = {}) => ({
   pooled_all_time: { graded: 1, lift_vs_chance: 3.12 },
   backtest: { label: 'Simulated', available: true, source: 'holdout', simulated_mean_hits: 0.66,
     simulated_random_baseline_mean_hits: 0.64, real_mean_hits: 2, gap_real_minus_simulated: 1.34 },
+  uncertainty: { sample_size: 1, mean_hits: 2, expected_mean_hits_by_chance: 0.641,
+    p_value_exact: 0.1342, verdict: 'Inside chance noise on 1 graded picks.',
+    entropy: { plain: 'Near-uniform: the data is not telling us much.' },
+    conformal_style_set: { plain: 'At 90% coverage of past picks, the honest set is 5 of 39 numbers wide.' },
+    prime_mapping: { pick_prime_share: 0.6, pool_prime_share: 0.31, plain: 'Prime mapping is a description of the picks, not a signal.' },
+    correlation_disturbance: { plain: 'Tuning gain is inside chance noise, so weights stay held.' },
+    disclaimer: 'Accuracy is measured, not an edge.' },
   disclaimer: 'Lottery draws are random. No pick, model, filter or wheel can change the odds of winning.',
   ...overrides,
 });
@@ -82,6 +89,10 @@ describe('AccuracyReportPanel', () => {
     expect(container.textContent).toContain('Draw not in yet');
     expect(container.textContent).toContain('Simulated');
     expect(container.textContent).toContain('can change the odds');
+    expect(container.querySelector('[data-testid="measured-uncertainty"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="following-draw-proof-rule"]').textContent).toContain('1 graded, 1 pending');
+    expect(container.textContent).toContain('Inside chance noise');
+    expect(container.textContent).toContain('Prime mapping');
     expect(container.querySelectorAll('.insight-ball-hit').length).toBe(4);
   });
 
@@ -114,7 +125,9 @@ describe('AccuracyReportPanel', () => {
     // Suggestion date + time (served 16:30 UTC = 12:30 PM lottery time), target draw + winning numbers.
     expect(detail.textContent).toContain('10/21/2026, 12:30 PM');
     expect(detail.textContent).toContain('Suggestion date: 2026-10-21');
-    expect(detail.textContent).toContain('Target draw (immediate next draw after the suggestion)');
+    expect(detail.textContent).toContain('Next available draw (first real draw after the suggestion)');
+    expect(detail.textContent).toContain('Suggestion vs reality');
+    expect(detail.textContent).toContain('training/backtest scores are simulated');
     expect(detail.textContent).toContain('evening');
     // Target draw clock-time from target_draw_time (22:30 lottery time).
     expect(detail.textContent).toContain('10:30 PM');

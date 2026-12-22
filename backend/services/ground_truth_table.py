@@ -82,6 +82,9 @@ def _merged_entries(ledger_entries, experiment_entries):
         key = _dedupe_key(entry)
         if key[0] is not None and key in seen:
             seen[key]["_also_experiment"] = True
+            # Preserve the experiment identity through dedupe: clicking that
+            # experiment must still find this one canonical proof row.
+            seen[key]["_also_experiment_id"] = entry.get("id")
             continue
         merged.append(dict(entry))
     merged.sort(key=lambda e: float(e.get("served_at_epoch") or 0))
@@ -125,6 +128,7 @@ COLUMNS: list[dict[str, str]] = [
     {"name": "hit_distribution_by_chance", "type": "number[]", "meaning": "Exact chance distribution of primary hits for a random ticket of this shape."},
     {"name": "prize_tier", "type": "object|null", "meaning": "Prize tier the graded ticket reached, when graded."},
     {"name": "also_recorded_as_experiment", "type": "boolean", "meaning": "True when this served pick was also recorded as a prediction experiment (deduped to one row)."},
+    {"name": "experiment_id", "type": "string|null", "meaning": "Prediction experiment id for this suggestion, preserved through ledger dedupe."},
     {"name": "run_id", "type": "string|null", "meaning": "Retro-test run id for simulated rows."},
     {"name": "reason", "type": "string|null", "meaning": "Plain reason a row is pending or not gradable."},
 ]
@@ -233,6 +237,8 @@ def _real_row(game: str, entry: dict, graded: dict) -> dict[str, Any]:
         "hit_distribution_by_chance": graded.get("hit_distribution_by_chance") or [],
         "prize_tier": graded.get("tier"),
         "also_recorded_as_experiment": bool(entry.get("_also_experiment")),
+        "experiment_id": entry.get("_also_experiment_id") or (
+            entry.get("id") if source_type == "experiment" else None),
         "run_id": None,
         "reason": graded.get("reason"),
     }
@@ -290,6 +296,7 @@ def _retro_row(game: str, stored: dict) -> dict[str, Any]:
         "hit_distribution_by_chance": stored.get("hit_distribution_by_chance") or [],
         "prize_tier": stored.get("tier"),
         "also_recorded_as_experiment": False,
+        "experiment_id": None,
         "run_id": stored.get("run_id"),
         "reason": None,
     }
@@ -388,6 +395,7 @@ def table_row_to_graded(row: dict[str, Any]) -> dict[str, Any]:
         "evidence_class": row.get("evidence_class"),
         "source_type": row.get("source_type"),
         "also_recorded_as_experiment": bool(row.get("also_recorded_as_experiment")),
+        "experiment_id": row.get("experiment_id"),
         "numbers": list(row.get("predicted_numbers") or []),
         "bonus_numbers": list(row.get("predicted_bonus_numbers") or []),
         "served_at": row.get("suggestion_datetime"),
