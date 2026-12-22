@@ -28,6 +28,10 @@ const GAME_DISPLAY_NAMES = {
 };
 
 const STARTER_CHIPS = [
+  'Hi',
+  'What can you do?',
+  'Where am i',
+  'Show picks for Take 5',
   "What's hot in Take 5 lately?",
   'How do I train Pick 3 without a gateway timeout?',
   'Which games are ready for suggestions?',
@@ -55,9 +59,9 @@ function buildGreeting(selectedGame) {
   const key = String(selectedGame || '').toLowerCase();
   const label = GAME_DISPLAY_NAMES[key] || (key ? key.toUpperCase() : 'all games');
   return (
-    `Hi — I'm PocketPro Concierge. Ask about draws, training, suggestions, tuning, or errors`
-    + (key ? ` for **${label}**` : '')
-    + `. Turn on saved-results answers to use the real past numbers.`
+    `Hey, I'm PocketPro Concierge — this chat is the face of the app, so talk to me and I run it`
+    + (key ? ` for **${label}**` : ' for every NY game')
+    + `. Say 'show picks', 'train all games', 'where am i', or ask what's hot — typed or by voice, watch the timeline light up.`
   );
 }
 
@@ -160,7 +164,41 @@ function RagProcessSteps({ trace, live = false }) {
   );
 }
 
-const ChatPanelRAG = ({ game = null, isExpanded = false, onActivityChange = null, prefill = null }) => {
+// Timeline that lights up as the concierge works: heard -> understood
+// -> worked -> inferred -> next. Steps come from the backend's real
+// facts; while waiting, the live timeline lights the first steps.
+function ConciergeTimeline({ steps }) {
+  if (!steps?.length) return null;
+  return (
+    <ol className="concierge-timeline" aria-label="Concierge timeline">
+      {steps.map((step, i) => (
+        <li key={step.id || i} className={`concierge-timeline-step ${step.state || 'done'}`}
+            style={{ animationDelay: `${i * 160}ms` }}>
+          <span className="concierge-timeline-dot" aria-hidden="true" />
+          <span>{step.label}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function ConciergeInference({ inference }) {
+  if (!inference?.inference) return null;
+  return (
+    <div className="concierge-inference" aria-label="Concierge inference">
+      <strong>Concierge inference:</strong> {inference.inference}
+    </div>
+  );
+}
+
+const LIVE_TIMELINE = [
+  { id: 'heard', label: 'Heard you', state: 'done' },
+  { id: 'understood', label: 'Understanding…', state: 'active' },
+  { id: 'worked', label: 'Working in the app…', state: 'pending' },
+  { id: 'inferred', label: 'Inferring the next move…', state: 'pending' },
+];
+
+const ChatPanelRAG = ({ game = null, isExpanded = false, onActivityChange = null, prefill = null, onAction = null }) => {
   const [messages, setMessages] = useState(() => ([
     { sender: 'bot', text: buildGreeting(game), sources: [] },
   ]));
@@ -175,6 +213,8 @@ const ChatPanelRAG = ({ game = null, isExpanded = false, onActivityChange = null
       return 'auto';
     }
   });
+  const [voiceNote, setVoiceNote] = useState('');
+  const [listening, setListening] = useState(false);
   const messagesEndRef = useRef(null);
   const greetedGameRef = useRef(game);
   const prefillRef = useRef(null);
@@ -193,7 +233,7 @@ const ChatPanelRAG = ({ game = null, isExpanded = false, onActivityChange = null
   }, [messages]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    messagesEndRef.current?.scrollIntoView?.({ behavior: 'smooth' });
   }, [messages, isLoading]);
 
   useEffect(() => {
@@ -285,6 +325,9 @@ const ChatPanelRAG = ({ game = null, isExpanded = false, onActivityChange = null
           contextUsed: Boolean(data.context_used),
           sourcesCount: data.sources_count || 0,
           lmProvider: data.lm_provider || lmProvider,
+          inference: data.inference || null,
+          timeline: data.timeline || [],
+          action: data.action || null,
           ragTrace: data.rag_trace ? {
             tool: Boolean(data.tool_name),
             ragEnabled: data.rag_trace.rag_enabled,
@@ -297,13 +340,20 @@ const ChatPanelRAG = ({ game = null, isExpanded = false, onActivityChange = null
           } : null,
         },
       ]);
+      if (data.action && onAction) onAction(data.action);
     } catch (error) {
       setMessages((prev) => [
         ...prev,
         {
           sender: 'bot',
-          text: `Error: ${error?.message || 'Could not reach the chat service.'}`,
+          text: `I'm here — that didn't reach me cleanly (${error?.message || 'chat service unreachable'}). Nothing ran and nothing was faked; try again, or tap a starter below.`,
           sources: [],
+          inference: { always_infers: true, inference: 'I infer the connection, not your ask, is the blocker; next move is retry once the backend answers.' },
+          timeline: [
+            { id: 'heard', label: 'Heard you', state: 'done' },
+            { id: 'worked', label: 'Could not reach the app', state: 'warn' },
+            { id: 'next', label: 'Next step: try again', state: 'active' },
+          ],
           ragTrace: {
             ragEnabled: useRag,
             retrieval: 'failed',
@@ -318,6 +368,32 @@ const ChatPanelRAG = ({ game = null, isExpanded = false, onActivityChange = null
       setPendingTrace(null);
       setIsLoading(false);
     }
+  };
+
+  // Voice runs the exact same sendMessage handler as typing/taps.
+  const startVoice = () => {
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition) {
+      setVoiceNote('Voice is not supported in this browser — type it plain and I will run it the same way.');
+      return;
+    }
+    const recognition = new Recognition();
+    recognition.lang = 'en-US';
+    recognition.interimResults = false;
+    setListening(true);
+    setVoiceNote('Listening… say it plain, like "show picks for Take 5".');
+    recognition.onresult = (event) => {
+      const transcript = event.results?.[0]?.[0]?.transcript || '';
+      setListening(false);
+      setVoiceNote('');
+      if (transcript) sendMessage(transcript);
+    };
+    recognition.onerror = () => {
+      setListening(false);
+      setVoiceNote('I did not catch that — tap the mic and try again, or type it.');
+    };
+    recognition.onend = () => setListening(false);
+    recognition.start();
   };
 
   const clearChat = () => {
@@ -414,12 +490,15 @@ const ChatPanelRAG = ({ game = null, isExpanded = false, onActivityChange = null
               </details>
             )}
 
+            {msg.sender === 'bot' && <ConciergeTimeline steps={msg.timeline} />}
+            {msg.sender === 'bot' && <ConciergeInference inference={msg.inference} />}
             {msg.sender === 'bot' && msg.ragTrace && (
               <RagProcessSteps trace={msg.ragTrace} />
             )}
           </div>
         ))}
 
+        {isLoading && <ConciergeTimeline steps={LIVE_TIMELINE} />}
         {isLoading && pendingTrace && (
           <RagProcessSteps trace={pendingTrace} live />
         )}
@@ -462,11 +541,21 @@ const ChatPanelRAG = ({ game = null, isExpanded = false, onActivityChange = null
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder={useRag ? 'Ask about past results or number picks…' : 'Ask anything…'}
+            placeholder="Talk to PocketPro — 'show picks', 'where am i', 'what's hot?'"
+            autoFocus
             disabled={isLoading}
             className="chat-input-rag"
             aria-label="Chat message input"
           />
+          <button
+            type="button"
+            className="chat-voice-btn"
+            onClick={startVoice}
+            disabled={isLoading || listening}
+            aria-label="Talk to PocketPro by voice"
+          >
+            {listening ? 'Listening…' : '🎤 Talk'}
+          </button>
           <button
             type="submit"
             disabled={isLoading || !input.trim()}
@@ -475,6 +564,7 @@ const ChatPanelRAG = ({ game = null, isExpanded = false, onActivityChange = null
             {isLoading ? '…' : 'Send'}
           </button>
         </div>
+        {voiceNote && <p className="chat-voice-note" role="status">{voiceNote}</p>}
       </form>
     </div>
   );

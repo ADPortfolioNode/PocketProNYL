@@ -1550,6 +1550,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
             {...widthProps('chat')}
             focusedCard={expandedCard}
             neonBorder={true}
+            alwaysExpanded={true}
             isActive={chatIsActive}
             metadata={{
               'Game': selectedGame || 'All games',
@@ -1558,7 +1559,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
             onToggle={handleCardFocus('chat')}
           >
             <p className="mb-3 text-muted">
-              Ask about past results, number picks, or anything that looks wrong.
+              This chat is the face of the app — tell PocketPro what to do and watch the timeline light up.
             </p>
             {lastIngest && (
               <div className="chat-ingest-note">
@@ -1588,6 +1589,9 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
               isExpanded={expandedCard === 'chat' || chatIsActive}
               onActivityChange={setChatIsActive}
               prefill={chatPrefill}
+              onAction={(action) => {
+                if (action?.type === 'open_section' && action.section) openSection(action.section);
+              }}
             />
           </ExpandableCard>
         </div>

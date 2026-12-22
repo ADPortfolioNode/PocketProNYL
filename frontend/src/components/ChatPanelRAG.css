@@ -431,3 +431,16 @@
   cursor: pointer;
   font-weight: 700;
 }
+
+/* Concierge timeline lights up + inference (Deo 2026-12-22) */
+.concierge-timeline{display:flex;flex-wrap:wrap;gap:.4rem;list-style:none;margin:.5rem 0;padding:0}
+.concierge-timeline-step{display:flex;align-items:center;gap:.35rem;padding:.25rem .6rem;border-radius:999px;border:1px solid rgba(255,255,255,.25);font-size:.82rem;opacity:.45;animation:concierge-light .5s ease forwards}
+.concierge-timeline-step.done{opacity:1;border-color:#2ee6a8;color:#d8fff1}
+.concierge-timeline-step.active{opacity:1;border-color:#ffd166;color:#fff3d6;box-shadow:0 0 10px rgba(255,209,102,.55)}
+.concierge-timeline-step.warn{opacity:1;border-color:#ff9f68;color:#ffe8d8}
+.concierge-timeline-dot{width:.55rem;height:.55rem;border-radius:50%;background:currentColor;flex:none}
+@keyframes concierge-light{from{transform:translateY(3px);filter:brightness(.6)}to{transform:none;filter:brightness(1.15)}}
+@media (prefers-reduced-motion:reduce){.concierge-timeline-step{animation:none}}
+.concierge-inference{margin:.45rem 0;padding:.55rem .7rem;border-left:3px solid #2ee6a8;background:rgba(46,230,168,.08);border-radius:0 8px 8px 0;font-size:.92rem}
+.chat-voice-btn{flex:none}
+.chat-voice-note{margin:.4rem 0 0;font-size:.88rem}

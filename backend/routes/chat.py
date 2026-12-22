@@ -12,6 +12,7 @@ from services.lm_router import lm_router
 from services.rag_service import rag_service
 from services.gemini_client import LM_UNAVAILABLE_PREFIX
 from services.llm_common import strip_api_keys
+from services.concierge import detect_intent, infer, local_reply, timeline
 from utils.chat_tools import (
     _render_tool_response,
     detect_chat_tool,
@@ -134,6 +135,12 @@ class ChatResponse(BaseModel):
     lm_error: Optional[str] = None
     tool_name: Optional[str] = None
     tool_result: Optional[Dict[str, Any]] = None
+    # Concierge always infers (Deo 2026-12-22): every reply carries an
+    # inference + lit timeline + optional app action to open.
+    inference: Optional[Dict[str, Any]] = None
+    timeline: list = []
+    action: Optional[Dict[str, Any]] = None
+    intent: Optional[str] = None
 
 
 def _surface_lm_error(lm_response: str, chain_error: Optional[str] = None) -> str:
@@ -158,6 +165,20 @@ async def chat(request: ChatRequest):
     AI chat endpoint with optional RAG context and tool calling.
     """
     try:
+        intent = detect_intent(request.text)
+        local = local_reply(intent, game=request.game)
+        if local is not None and not request.tool:
+            text, action = local
+            return ChatResponse(
+                response=text, sources=[], context_used=False, sources_count=0,
+                lm_provider="concierge", intent=intent, action=action,
+                inference=infer(intent, game=request.game, provider="concierge"),
+                timeline=timeline(intent),
+                rag_trace={"rag_enabled": request.use_rag, "retrieval": "skipped",
+                           "reason": "concierge answered from the app itself",
+                           "scope": None, "sources_count": 0,
+                           "provider": "concierge", "fallback": False},
+            )
         tool = request.tool
         if not tool:
             inferred = detect_chat_tool(request.text)
@@ -184,6 +205,11 @@ async def chat(request: ChatRequest):
                 lm_provider=None,
                 tool_name=tool_name,
                 tool_result=tool_result,
+                intent=intent,
+                inference=infer(intent, game=(tool_params or {}).get("game"), tool=tool_name),
+                timeline=timeline(intent, tool=tool_name),
+                action={"type": "open_section",
+                        "section": "train" if tool_name == "train_models" else "tuning"},
                 rag_trace={
                     "rag_enabled": request.use_rag,
                     "retrieval": "skipped",
@@ -289,6 +315,14 @@ async def chat(request: ChatRequest):
             lm_error=lm_error if selected_provider in ("fallback", "retrieved_text") else None,
             tool_name=None,
             tool_result=None,
+            intent=intent,
+            inference=infer(intent, game=request.game, sources_count=len(context_docs),
+                            scope=retrieval_scope, provider=selected_provider,
+                            fallback=selected_provider == "retrieved_text",
+                            retrieval=retrieval_status),
+            timeline=timeline(intent, sources_count=len(context_docs),
+                              provider=selected_provider,
+                              fallback=selected_provider == "retrieved_text"),
             rag_trace={
                 "rag_enabled": request.use_rag,
                 "retrieval": retrieval_status,
