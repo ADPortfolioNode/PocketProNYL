@@ -254,7 +254,7 @@ export default function GuidedPath({
           </div>
         </div>
       )}
-      <p className="guided-note">You can also tap any card below to go straight there.</p>
+      <p className="guided-note">Or tap Chat above and just ask — same concierge.</p>
     </section>
   );
 }

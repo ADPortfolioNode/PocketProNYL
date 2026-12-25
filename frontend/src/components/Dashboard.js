@@ -48,17 +48,20 @@ import {
 } from '../utils/trainingUtils';
 
 const ALL_GAMES_VALUE = '__all_games__';
-const GAME_COLOR_SCHEMES = ['primary', 'success', 'warning', 'info', 'danger', 'secondary', 'dark'];
-const FILMSTRIP = [
-  { src: '/css/assets/nyl-bg/skyline.jpg', alt: 'New York skyline at blue hour', label: 'City', section: 'chat' },
-  { src: '/css/assets/nyl-bg/bodega.jpg', alt: 'Night bodega lottery counter', label: 'Draw night', section: 'ingest' },
-  { src: '/css/assets/nyl-bg/concierge.jpg', alt: 'Analyst reviewing draw data', label: 'Concierge', section: 'chat' },
-  { src: '/css/assets/nyl-bg/take5.jpg', alt: 'Five lottery balls on black glass', label: 'Take 5', section: 'games' },
-  { src: '/css/assets/nyl-bg/jackpot.jpg', alt: 'Times Square lights on wet pavement', label: 'Jackpot', section: 'predict' },
-  { src: '/css/assets/nyl-bg/training.jpg', alt: 'Training dashboard on a laptop', label: 'Teach', section: 'train' },
-  { src: '/css/assets/nyl-bg/dashboard.jpg', alt: 'Operations wall of lottery dashboards', label: 'Saved data', section: 'chroma' },
-  { src: '/css/assets/nyl-bg/subway.jpg', alt: 'Subway commuter checking a phone', label: 'On the go', section: 'predict' },
+// REDUCTION (Deo 2026-12-25): one clean chat interface. Everything else
+// is a subnav view of the same concierge — Picks, How picks did, Guide,
+// More. Nothing removed; heavy items prominent, the rest one tap away.
+const REDUCTION_VIEWS = [
+  { id: 'chat', label: 'Chat' },
+  { id: 'picks', label: 'Picks', section: 'predict' },
+  { id: 'accuracy', label: 'How picks did', section: 'roi' },
+  { id: 'guide', label: 'Guide' },
+  { id: 'more', label: 'More' },
 ];
+const VIEW_FOR_SECTION = {
+  chat: 'chat', predict: 'picks', roi: 'accuracy',
+};
+const GAME_COLOR_SCHEMES = ['primary', 'success', 'warning', 'info', 'danger', 'secondary', 'dark'];
 
 function resolveTuningViewGame(status, selectedGame) {
   const latestGame = status?.current_game || status?.latest_result?.game || status?.progress?.game || '';
@@ -365,6 +368,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
   const [selectedExperimentReadyGame, setSelectedExperimentReadyGame] = useState('');
   const [selectedTrainingExperimentId, setSelectedTrainingExperimentId] = useState('');
   const [expandedCard, setExpandedCard] = useState('chat');
+  const [view, setView] = useState('chat');
   // Card widths she chooses herself: 'big' = full width, 'half' = half
   // width. First card (Ask PocketPro) starts Big; choice is remembered.
   const [cardWidths, setCardWidths] = useState(() => {
@@ -1239,6 +1243,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
 
   const openSection = useCallback((section) => {
     if (!section) return;
+    setView(VIEW_FOR_SECTION[section] || 'more');
     setExpandedCard(section);
     window.requestAnimationFrame(() => {
       document.getElementById(`section-${section}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1540,27 +1545,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
   };
   
   const conciergeCard = (
-        <div id="section-chat" className={getFocusColClass('chat')}>
-          <ExpandableCard
-            title="Ask PocketPro"
-            subtitle="Type a question in plain words"
-            icon="chat"
-            steps={['Type your question in plain words', 'Tap Send', 'Read the answer — it uses real past results']}
-            cardKey="chat"
-            {...widthProps('chat')}
-            focusedCard={expandedCard}
-            neonBorder={true}
-            alwaysExpanded={true}
-            isActive={chatIsActive}
-            metadata={{
-              'Game': selectedGame || 'All games',
-              'Status': chatIsActive ? 'Responding' : 'Ready',
-            }}
-            onToggle={handleCardFocus('chat')}
-          >
-            <p className="mb-3 text-muted">
-              This chat is the face of the app — tell PocketPro what to do and watch the timeline light up.
-            </p>
+        <div id="section-chat" className="reduction-chat">
             {lastIngest && (
               <div className="chat-ingest-note">
                 <span>
@@ -1586,60 +1571,57 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
             )}
             <ChatPanelRAG
               game={selectedGame}
-              isExpanded={expandedCard === 'chat' || chatIsActive}
+              isExpanded={chatIsActive}
               onActivityChange={setChatIsActive}
               prefill={chatPrefill}
               onAction={(action) => {
                 if (action?.type === 'open_section' && action.section) openSection(action.section);
               }}
             />
-          </ExpandableCard>
         </div>
   );
 
+  const pickView = (next) => {
+    setView(next.id);
+    if (next.section) setExpandedCard(next.section);
+  };
+
   return (
-    <div className="magazine-desk">
-      <section className={`hero-split ${cardWidths.chat === 'big' ? 'hero-split-chat-big' : 'hero-split-chat-half'}`}>
-        <div className="hero-copy">
-          <p className="magazine-badge">New York Lottery workspace</p>
-          <div className="hero-title-row">
-            <h1>PocketProNYGames Concierge</h1>
-            <WorkingAnimation />
-          </div>
-          <p className="lead">
-            Ask about Take 5, Pick 3, Powerball, Mega Millions, and every other NY game.
-            Answers use the real past winning numbers saved in the app.
-            Picks are ideas to look at — they never change the odds of a draw.
-          </p>
-          <div className="guide-next" role="note">
-            <strong>Start here:</strong>{' '}
-            {effectiveIngestStatus !== 'completed'
-              ? 'First load the past results (step 1 below), then teach the app, then look at the number picks.'
-              : isTrained
-                ? 'Past results are loaded and the app has studied them. Tap "See number picks" for ideas, or "Check how picks did" to see the real record.'
-                : 'Past results are loaded. Next, teach the app (step 2 below) so the picks use what it learned.'}
-          </div>
-          <GuidedPath games={games} onOpenSection={openSection} onPickGame={setSelectedGame} />
-        </div>
-        {conciergeCard}
-      </section>
-      <section className="filmstrip" aria-label="Layout photography">
-        {FILMSTRIP.map((photo) => (
-          <figure key={photo.src}>
-            <button
-              type="button"
-              className="film-link"
-              onClick={() => openSection(photo.section)}
-              aria-label={`Open ${photo.label} section`}
-            >
-              <img src={photo.src} alt={photo.alt} />
-              <figcaption>{photo.label}</figcaption>
-            </button>
-          </figure>
+    <div className="magazine-desk reduction">
+      <div className="reduction-head">
+        <WorkingAnimation />
+        <p className="reduction-next" role="note">
+          <strong>Next:</strong>{' '}
+          {effectiveIngestStatus !== 'completed'
+            ? 'Load the past results (More), then teach the app, then look at picks.'
+            : isTrained
+              ? 'Ask below, tap Picks, or check How picks did — the real record.'
+              : 'Past results are loaded. Teach the app (More) so picks use what it learned.'}
+          {' '}Picks never change the odds of a draw.
+        </p>
+      </div>
+      <nav className="reduction-subnav" aria-label="PocketProNYGames views">
+        {REDUCTION_VIEWS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className={`reduction-tab${view === item.id ? ' is-active' : ''}`}
+            aria-pressed={view === item.id}
+            onClick={() => pickView(item)}
+          >
+            {item.label}
+          </button>
         ))}
-      </section>
-      <div className="container-fluid magazine-tools">
-      <div className="card mb-4">
+      </nav>
+      <div hidden={view !== 'chat'}>{conciergeCard}</div>
+      <div hidden={view !== 'guide'}>
+        <GuidedPath games={games} onOpenSection={openSection} onPickGame={setSelectedGame} />
+      </div>
+      <div
+        className={`container-fluid magazine-tools reduction-tools reduction-view-${view}`}
+        hidden={!['picks', 'accuracy', 'more'].includes(view)}
+      >
+      <div className="card mb-4 reduction-status">
         <div className="card-body">
           <h4 className="text-neon mb-2">Getting the past results ready</h4>
           <p className="mb-0 text-muted">
@@ -1652,7 +1634,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
         </div>
       </div>
       <WorkflowSummary />
-      <div className="mb-4">
+      <div className="mb-4 reduction-status">
         <h4 className="text-neon">Where things stand</h4>
         <div className="mb-2">
           <ProgressiveProgressBar
