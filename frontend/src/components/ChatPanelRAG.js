@@ -27,18 +27,16 @@ const GAME_DISPLAY_NAMES = {
   win4: 'Win 4',
 };
 
+// REDUCTION: heavy-use items prominent, one scroll row. The rest is
+// reachable by asking — typed, tapped, or voice, same handler.
 const STARTER_CHIPS = [
-  'Hi',
-  'What can you do?',
   'Where am i',
   'Show picks for Take 5',
   "What's hot in Take 5 lately?",
-  'How do I train Pick 3 without a gateway timeout?',
-  'Which games are ready for suggestions?',
-  'Train all games',
-  'Optimize suggestions for Take 5',
-  'Tune all games for the next suggestion pass',
+  'How picks did',
+  'What can you do?',
 ];
+const CHOICE_ROW = ['Show picks', 'How picks did', 'Where am i'];
 
 async function fetchWithTimeout(url, options = {}, timeoutMs = CHAT_REQUEST_TIMEOUT_MS) {
   const controller = new AbortController();
@@ -222,6 +220,10 @@ const ChatPanelRAG = ({ game = null, isExpanded = false, onActivityChange = null
     }
   });
   const [voiceNote, setVoiceNote] = useState('');
+  const [voiceOut, setVoiceOut] = useState(() => {
+    try { return localStorage.getItem('pocketpro.chat.voiceOut') !== 'off'; }
+    catch { return true; }
+  });
   const [listening, setListening] = useState(false);
   const messagesEndRef = useRef(null);
   const greetedGameRef = useRef(game);
@@ -267,6 +269,26 @@ const ChatPanelRAG = ({ game = null, isExpanded = false, onActivityChange = null
       return prev;
     });
   }, [game]);
+
+  // Concierge speaks replies (REDUCTION, like Root's avatar voice):
+  // toggle persisted, muting cancels mid-sentence, text capped.
+  const speakReply = (text) => {
+    if (!voiceOut || typeof window === 'undefined' || !window.speechSynthesis) return;
+    const plain = String(text || '').replace(/[*_`#>]/g, '').trim().slice(0, 400);
+    if (!plain) return;
+    window.speechSynthesis.cancel();
+    const utterance = new window.SpeechSynthesisUtterance(plain);
+    utterance.lang = 'en-US';
+    window.speechSynthesis.speak(utterance);
+  };
+  const toggleVoiceOut = () => {
+    setVoiceOut((prev) => {
+      const next = !prev;
+      try { localStorage.setItem('pocketpro.chat.voiceOut', next ? 'on' : 'off'); } catch { /* ignore */ }
+      if (!next && window.speechSynthesis) window.speechSynthesis.cancel();
+      return next;
+    });
+  };
 
   const sendMessage = async (rawText) => {
     const text = String(rawText || '').trim();
@@ -324,6 +346,7 @@ const ChatPanelRAG = ({ game = null, isExpanded = false, onActivityChange = null
         throw new Error(formatApiError({ response: { data } }, `Request failed (${response.status})`));
       }
 
+      speakReply(data.response || "Sorry, I didn't get a response.");
       setMessages((prev) => [
         ...prev,
         {
@@ -387,14 +410,25 @@ const ChatPanelRAG = ({ game = null, isExpanded = false, onActivityChange = null
     }
     const recognition = new Recognition();
     recognition.lang = 'en-US';
-    recognition.interimResults = false;
+    recognition.interimResults = true;
     setListening(true);
     setVoiceNote('Listening… say it plain, like "show picks for Take 5".');
+    let voiceSent = false;
     recognition.onresult = (event) => {
-      const transcript = event.results?.[0]?.[0]?.transcript || '';
-      setListening(false);
-      setVoiceNote('');
-      if (transcript) sendMessage(transcript);
+      // Interim partials display only; the final transcript sends once.
+      let interim = '';
+      let final = '';
+      for (const result of event.results || []) {
+        if (result.isFinal) final += result[0]?.transcript || '';
+        else interim += result[0]?.transcript || '';
+      }
+      if (interim) setInput(interim);
+      if (final && !voiceSent) {
+        voiceSent = true;
+        setListening(false);
+        setVoiceNote('');
+        sendMessage(final);
+      }
     };
     recognition.onerror = () => {
       setListening(false);
@@ -419,31 +453,45 @@ const ChatPanelRAG = ({ game = null, isExpanded = false, onActivityChange = null
           {game && <span className="chat-game-badge">{String(game).toUpperCase()}</span>}
         </div>
         <div className="chat-header-right">
-          <label className="chat-select-label" htmlFor="chat-lm-provider">
-            Helper
-            <select
-              id="chat-lm-provider"
-              className="chat-select"
-              value={lmProvider}
-              onChange={(e) => setLmProvider(e.target.value)}
-              disabled={isLoading}
-            >
-              {LM_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
-              ))}
-            </select>
-          </label>
-          <label className="rag-toggle">
-            <input
-              type="checkbox"
-              checked={useRag}
-              onChange={() => setUseRag((v) => !v)}
-              disabled={isLoading}
-            />
-            <span className={`toggle-label ${useRag ? 'active' : ''}`}>
-              Saved results {useRag ? 'ON' : 'OFF'}
-            </span>
-          </label>
+          <button
+            type="button"
+            className="chat-clear-btn"
+            onClick={toggleVoiceOut}
+            aria-pressed={voiceOut}
+            aria-label={`Concierge voice ${voiceOut ? 'on' : 'off'} — tap to turn ${voiceOut ? 'off' : 'on'}`}
+          >
+            🔊 Voice {voiceOut ? 'on' : 'off'}
+          </button>
+          <details className="chat-options">
+            <summary>Options</summary>
+            <div className="chat-options-body">
+              <label className="chat-select-label" htmlFor="chat-lm-provider">
+                Helper
+                <select
+                  id="chat-lm-provider"
+                  className="chat-select"
+                  value={lmProvider}
+                  onChange={(e) => setLmProvider(e.target.value)}
+                  disabled={isLoading}
+                >
+                  {LM_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="rag-toggle">
+                <input
+                  type="checkbox"
+                  checked={useRag}
+                  onChange={() => setUseRag((v) => !v)}
+                  disabled={isLoading}
+                />
+                <span className={`toggle-label ${useRag ? 'active' : ''}`}>
+                  Saved results {useRag ? 'ON' : 'OFF'}
+                </span>
+              </label>
+            </div>
+          </details>
           <button
             type="button"
             className="chat-clear-btn"
@@ -503,6 +551,20 @@ const ChatPanelRAG = ({ game = null, isExpanded = false, onActivityChange = null
             {msg.sender === 'bot' && msg.ragTrace && (
               <RagProcessSteps trace={msg.ragTrace} />
             )}
+            {msg.sender === 'bot' && index === messages.length - 1 && !isLoading && messages.length > 1 && (
+              <div className="chat-choices" aria-label="Next choices">
+                {CHOICE_ROW.map((choice) => (
+                  <button
+                    key={choice}
+                    type="button"
+                    className="chat-chip chat-choice"
+                    onClick={() => sendMessage(choice)}
+                  >
+                    ▶ {choice}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         ))}
 
@@ -530,8 +592,8 @@ const ChatPanelRAG = ({ game = null, isExpanded = false, onActivityChange = null
         }}
         className="chat-input-form-rag"
       >
-        {messages.length <= 1 && !isLoading && (
-          <div className="chat-chips" aria-label="Starter questions">
+        {!isLoading && (
+          <div className="chat-chips" aria-label="Quick choices">
             {STARTER_CHIPS.map((chip) => (
               <button
                 key={chip}
@@ -545,11 +607,21 @@ const ChatPanelRAG = ({ game = null, isExpanded = false, onActivityChange = null
           </div>
         )}
         <div className="input-wrapper">
-          <input
-            type="text"
+          <textarea
             value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="Talk to PocketPro — 'show picks', 'where am i', 'what's hot?'"
+            rows={1}
+            onChange={(e) => {
+              setInput(e.target.value);
+              e.target.style.height = 'auto';
+              e.target.style.height = `${Math.min(e.target.scrollHeight, 120)}px`;
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage(input);
+              }
+            }}
+            placeholder="Talk to PocketPro…"
             autoFocus
             disabled={isLoading}
             className="chat-input-rag"

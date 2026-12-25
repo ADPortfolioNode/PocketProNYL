@@ -44,7 +44,7 @@ test('chat is the face: verbal greeting, voice, timeline lights, inference, acti
   expect(container.querySelector('[aria-label="Talk to PocketPro by voice"]')).toBeTruthy();
 
   const input = container.querySelector('[aria-label="Chat message input"]');
-  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
   act(() => {
     setter.call(input, 'show picks for Take 5');
     input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -67,4 +67,25 @@ test('voice unsupported is honest, typed handler offered', () => {
   const mic = container.querySelector('[aria-label="Talk to PocketPro by voice"]');
   act(() => { mic.click(); });
   expect(container.textContent).toMatch(/Voice is not supported in this browser/i);
+});
+
+test('REDUCTION: voice toggle, heavy chips, choice row after reply', async () => {
+  const speak = jest.fn(); const cancel = jest.fn();
+  window.speechSynthesis = { speak, cancel };
+  window.SpeechSynthesisUtterance = function (text) { this.text = text; };
+  act(() => { root.render(<ChatPanelRAG game="take5" isExpanded />); });
+  const toggle = container.querySelector('[aria-label^="Concierge voice"]');
+  expect(toggle).toBeTruthy();
+  expect(toggle.getAttribute('aria-pressed')).toBe('true');
+  expect(container.querySelector('[aria-label="Quick choices"]')).toBeTruthy();
+  expect(container.textContent).toMatch(/Where am i/);
+  const chip = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Where am i');
+  await act(async () => { chip.click(); });
+  await flush();
+  expect(speak).toHaveBeenCalled();
+  expect(container.querySelector('[aria-label="Next choices"]')).toBeTruthy();
+  act(() => { toggle.click(); });
+  expect(toggle.getAttribute('aria-pressed')).toBe('false');
+  expect(cancel).toHaveBeenCalled();
+  delete window.speechSynthesis;
 });

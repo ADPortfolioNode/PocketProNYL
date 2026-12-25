@@ -805,3 +805,24 @@ body {
   .hero-title-row { flex-wrap: wrap; }
   .hero-title-row .working-animation { float: none; flex: 1 1 100%; }
 }
+
+/* ---------- REDUCTION (Deo 2026-12-25): one clean chat, subnav views ---------- */
+.reduction-head { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; margin:6px 0 10px; }
+.reduction-head h1 { font-size:1.35rem; margin:0; color:var(--nyl-text); }
+.reduction-next { flex:1 1 260px; margin:0; color:var(--nyl-muted); font-size:.95rem; }
+.reduction-subnav { display:flex; gap:8px; overflow-x:auto; padding:2px 2px 12px; scrollbar-width:thin; }
+.reduction-tab { flex:none; min-height:42px; padding:.45rem 1.05rem; border-radius:999px;
+  border:1px solid var(--nyl-line-strong); background:var(--nyl-panel); color:var(--nyl-text);
+  font-weight:700; cursor:pointer; }
+.reduction-tab.is-active { background:var(--nyl-gold-2); color:#14100a; border-color:var(--nyl-gold-2); }
+.reduction-tab:focus-visible { outline:3px solid var(--nyl-gold); outline-offset:2px; }
+.reduction-chat { max-width:860px; margin:0 auto; width:100%; }
+/* Picks / How picks did: one thing on screen, other cards stay mounted hidden. */
+.reduction-view-picks .focus-cards-row > div:not(#section-predict),
+.reduction-view-accuracy .focus-cards-row > div:not(#section-roi) { display:none; }
+.reduction-view-picks #section-predict,
+.reduction-view-accuracy #section-roi { grid-column:1 / -1; }
+@media (prefers-reduced-motion: reduce) { .reduction-tab { transition:none; } }
+@media (max-width:640px){ .reduction-tab{padding:.4rem .65rem;font-size:.86rem} .reduction-subnav{gap:6px} }
+.reduction-view-picks .reduction-status, .reduction-view-accuracy .reduction-status,
+.reduction-view-picks .workflow-howto, .reduction-view-accuracy .workflow-howto { display:none; }
