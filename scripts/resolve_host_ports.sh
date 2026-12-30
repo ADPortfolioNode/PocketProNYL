@@ -2,7 +2,8 @@
 # Resolve Docker Compose host ports for PocketProNYGames.
 #
 # PocketPro port standard:
-# - Every candidate port is bind-tested (we actually try to listen on it),
+# - Every candidate port is bind-tested on wildcard + 127.0.0.1 + ::1
+#   (we actually try to listen on it),
 #   never guessed from a process listing alone.
 # - A busy port bumps +1 to the next free port, with a plain message.
 #   Nothing else is ever stopped to free a port.
@@ -86,11 +87,16 @@ bind_test_port() {
         nyg_run_bounded 5 "${py}" -c '
 import socket, sys
 port = int(sys.argv[1])
-for host in ("0.0.0.0", "127.0.0.1"):
-    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+for family, host in ((socket.AF_INET, "0.0.0.0"),
+                     (socket.AF_INET, "127.0.0.1"),
+                     (socket.AF_INET6, "::1")):
+    sock = socket.socket(family, socket.SOCK_STREAM)
     try:
         sock.bind((host, port))
-    except OSError:
+    except OSError as e:
+        # IPv6 simply unavailable is not a holder.
+        if family == socket.AF_INET6 and getattr(e, "errno", None) in (97, 99, 10047, 10049):
+            continue
         sys.exit(1)
     finally:
         sock.close()

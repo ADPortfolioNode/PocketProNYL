@@ -1,5 +1,6 @@
 # PocketProNYGames local stack
-# Publish on 127.0.0.1 only: this app is for this computer, not the local network.
+# Publish bare (binds 0.0.0.0): network WiFi link is primary (Deo 2026-12-30),
+# identity-probed local 127.0.0.1 link second, never localhost.
 # Host ports: FRONTEND_PORT (default 3002), BACKEND_PORT (default 5002), CHROMA_PORT (default 8001);
 # legacy FRONTEND_HOST_PORT/BACKEND_HOST_PORT still work. Container ports stay 80/5000.
 # Run published GHCR images instead of building: see docker-compose.ghcr.yml / DEPLOY.md.
@@ -14,7 +15,7 @@ services:
         CACHE_BUSTER: ${BACKEND_CACHE_BUSTER:-stable}
         SKIP_ONNX: "1"
     ports:
-      - "127.0.0.1:${BACKEND_PORT:-${BACKEND_HOST_PORT:-5002}}:5000"
+      - "${BACKEND_PORT:-${BACKEND_HOST_PORT:-5002}}:5000"
     environment:
       - DATA_DIR=/data
       - MAX_CONCURRENT_CLONES=3
@@ -70,7 +71,7 @@ services:
         CACHE_BUSTER: ${FRONTEND_CACHE_BUSTER:-20260826a}
     container_name: pocketpro_nygames_frontend
     ports:
-      - "127.0.0.1:${FRONTEND_PORT:-${FRONTEND_HOST_PORT:-3002}}:80"
+      - "${FRONTEND_PORT:-${FRONTEND_HOST_PORT:-3002}}:80"
     depends_on:
       backend:
         condition: service_started
@@ -94,7 +95,7 @@ services:
       - IS_PERSISTENT=TRUE
       - ANONYMIZED_TELEMETRY=FALSE
     ports:
-      - "127.0.0.1:${CHROMA_PORT:-${CHROMA_HOST_PORT:-8001}}:8000"
+      - "${CHROMA_PORT:-${CHROMA_HOST_PORT:-8001}}:8000"
     volumes:
       - chroma_data:/chroma/chroma
     healthcheck:

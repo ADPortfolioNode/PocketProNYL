@@ -13,9 +13,9 @@ Open the repo on GitHub → **Code → Codespaces → Create codespace on main**
 3. Double-click **`StartPocketProNYGames.bat`**
 4. Double-click **`StopPocketProNYGames.bat`** when finished (data volumes are kept).
 
-**App URL:** `http://127.0.0.1:3002` — if that port is busy, `./start.sh` uses the next free port and prints the exact address to open. Nothing else is stopped.
+**App URL:** `./start.sh` prints the network link first (share via WiFi, e.g. `http://192.168.1.10:3002`, identity-probed) and the local link second (`http://127.0.0.1:3002`). If a port is busy it uses the next free port and prints the exact addresses. Nothing else is stopped.
 
-Prefer `127.0.0.1` over `localhost` on Windows.
+Never use `localhost` on Windows (it can resolve to ::1 where another app answers); use the printed network or 127.0.0.1 link.
 
 ## Quick start (Mac / Linux)
 
