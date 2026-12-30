@@ -84,5 +84,6 @@ app.include_router(threads.router)
 
 if __name__ == "__main__":
     import uvicorn
-    # Native runs stay on this computer only (localhost).
-    uvicorn.run(app, host="127.0.0.1", port=5000)
+    # Native runs bind 0.0.0.0 so the network WiFi link works;
+    # start.sh prints network first, 127.0.0.1 second, never localhost.
+    uvicorn.run(app, host="0.0.0.0", port=5000)

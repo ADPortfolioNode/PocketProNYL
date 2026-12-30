@@ -166,7 +166,7 @@ async def chat(request: ChatRequest):
     """
     try:
         intent = detect_intent(request.text)
-        local = local_reply(intent, game=request.game)
+        local = local_reply(intent, game=request.game, text=request.text)
         if local is not None and not request.tool:
             text, action = local
             uncertainty = None

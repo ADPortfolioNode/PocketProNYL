@@ -6,6 +6,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/resolve_host_ports.sh
 . "${SCRIPT_DIR}/scripts/resolve_host_ports.sh"
+# shellcheck source=scripts/network_link.sh
+. "${SCRIPT_DIR}/scripts/network_link.sh"
 # shellcheck source=scripts/verify_windows_ports.sh
 # Performs a safe reset and robust startup for development.
 # Usage: ./start.sh [--build] [--down] [--reset] [--test]
@@ -490,6 +492,7 @@ monitor_startup_with_regression_tests() {
     echo ""
     echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
     echo -e "${GREEN}✓ STARTUP MONITORING COMPLETE${RESET}"
+    nyg_print_links "${FRONTEND_PORT}"
     echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
     echo -e "Monitor log saved to: ${monitor_log}"
     
@@ -497,6 +500,19 @@ monitor_startup_with_regression_tests() {
 }
 
 # --- Main Script ---
+# Verbose start (PocketPro standard 7): a plain numbered [step N]
+# line before every phase; silent terminal = script did not run.
+NYG_START_SECONDS=$SECONDS
+nyg_step() { echo; echo "[step $1] $2"; }
+echo "================================================="
+echo "PocketProNYGames start — verbose, every step printed"
+echo "================================================="
+echo "  Folder:  ${SCRIPT_DIR}"
+echo "  Command: ./start.sh $*"
+echo "  Shell:   ${SHELL:-bash} (Git Bash on Windows)"
+echo "  If you see NO output at all, this script did not run:"
+echo "  PowerShell cannot run ./start.sh — use Git Bash, or the .ps1 launcher in PowerShell."
+nyg_step 1 "Reading your options"
 BUILD=false
 DOWN=false
 RESET_REQUESTED=false
@@ -519,6 +535,7 @@ if [ "${RESET_REQUESTED}" = true ]; then
     exit 0
 fi
 
+nyg_step 2 "Checking Docker and compose (config values never printed)"
 check_docker_version
 choose_compose_command
 echo ""
@@ -545,7 +562,7 @@ if [ "${TEST_REQUESTED}" = true ]; then
     exit 0
 fi
 
-echo "Starting PocketProNYGames..."
+nyg_step 3 "Starting PocketProNYGames (binds 0.0.0.0 for WiFi access)"
 
 if [ "${DOWN}" = true ]; then
     # Stop only this app. Saved data stays put — wiping data is
@@ -556,13 +573,14 @@ if [ "${DOWN}" = true ]; then
     exit 0
 fi
 
-echo "Stopping this app's own containers first (nothing else is stopped)..."
+nyg_step 4 "Stopping this app's own containers first (nothing else is stopped)"
 nyg_run_bounded 120 compose_cmd down --remove-orphans 2>/dev/null || true
 
 sleep 2
 
+nyg_step 5 "Checking ports (wildcard + 127.0.0.1 + ::1 bind-test; busy = plain words + next port)"
 resolve_compose_host_ports || {
-    echo "ERROR: Unable to resolve Docker host ports. Check your environment values." >&2
+    echo "FAILED at step 5: Unable to resolve Docker host ports. Check your environment values, then run ./start.sh again." >&2
     exit 1
 }
 assign_resolved_ports
@@ -570,7 +588,7 @@ assign_resolved_ports
 echo "Ports for this run: web page=${FRONTEND_PORT}, app data=${BACKEND_PORT}, saved data=${CHROMA_PORT}"
 
 if [ "${BUILD}" = true ]; then
-    echo "Building images with --no-cache..."
+    nyg_step 6 "Building images with --no-cache (slow, not stuck — output follows)"
     if ! nyg_run_bounded 1800 compose_cmd build --no-cache; then
         echo "ERROR: Build failed or took too long. Is Docker Desktop running?" >&2
         exit 1
@@ -581,7 +599,7 @@ fi
 # during the build (which takes minutes), and the earlier resolve is
 # stale by then. resolve_compose_host_ports re-validates the current
 # values — a free port is kept, a busy one bumps +1 from it.
-echo "Re-checking host ports before starting services..."
+nyg_step 7 "Re-checking host ports before starting services"
 resolve_compose_host_ports || {
     echo "ERROR: Unable to resolve Docker host ports. Check your environment values." >&2
     exit 1
@@ -589,7 +607,7 @@ resolve_compose_host_ports || {
 assign_resolved_ports
 echo "Ports re-checked - Frontend:${FRONTEND_HOST_PORT} Backend:${BACKEND_HOST_PORT} Chroma:${CHROMA_HOST_PORT}"
 
-echo "Starting services in dependency order..."
+nyg_step 8 "Starting services in dependency order (saved data, app data, web page)"
 
 echo "  Starting chroma..."
 if ! compose_up_retry chroma CHROMA_PORT CHROMA_HOST_PORT; then
@@ -623,15 +641,16 @@ if ! nyg_run_bounded 20 compose_cmd ps >/dev/null; then
 fi
 
 # Identity check before saying ready or triggering any startup work.
-verify_app_identity || exit 1
+nyg_step 9 "Identity checks (counted) — PocketProNYGames itself must answer"
+verify_app_identity || { echo "FAILED at step 9: identity check. Nothing else was stopped." >&2; exit 1; }
 
 echo ""
 echo "================================================="
 echo "✓ PocketProNYGames is ready"
 echo "================================================="
 echo ""
-echo "Open this in your browser:"
-echo "  http://127.0.0.1:${FRONTEND_PORT}"
+nyg_step 10 "Ready links — network WiFi first, local 127.0.0.1 second (never localhost)"
+nyg_print_links "${FRONTEND_PORT}"
 echo ""
 echo "Container Status:"
 nyg_run_bounded 20 compose_cmd ps || true
@@ -658,8 +677,9 @@ fi
 
 echo ""
 echo "PocketProNYGames is ready. Open this in your browser:"
-echo "  http://127.0.0.1:${FRONTEND_PORT}"
+nyg_print_links "${FRONTEND_PORT}"
 echo "  (App data API: http://127.0.0.1:${BACKEND_PORT}/api)"
+echo "  Total start time: $((SECONDS - NYG_START_SECONDS))s."
 echo ""
 echo "To view live logs from all services, run:"
 echo "  ${COMPOSE_CMD} logs -f"

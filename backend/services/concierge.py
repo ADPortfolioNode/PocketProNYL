@@ -11,6 +11,11 @@ never a raw dump and never silence.
 """
 import re
 
+try:  # brain/face/nerves + clones + ADD-proof focus (standards 1,2,6,10)
+    from services.pocketpro_standards import ARCHITECTURE, FOCUS, clone_name
+except ImportError:  # pragma: no cover - direct module import in tests
+    from pocketpro_standards import ARCHITECTURE, FOCUS, clone_name
+
 PERSONA_NAME = "PocketPro Concierge"
 
 # Plain-words section map: what the concierge can open in the app.
@@ -45,6 +50,9 @@ _WHERE = re.compile(r"\b(where am i|where are we|status|what'?s (going on|happen
 _NEXT = re.compile(r"^\s*(next|what next|continue|go on|then what)\b[\s!.?]*$", re.I)
 _THANKS = re.compile(r"\b(thanks|thank you|nice|great|cool)\b", re.I)
 _OPEN = re.compile(r"\b(show|open|go to|take me|bring up|see)\b", re.I)
+_PARK = re.compile(r"^\s*park(?: a thought)?[:\s]+(.+)$", re.I)
+_RECALL = re.compile(r"\b(what did i park|parked thoughts?|recall)\b", re.I)
+_LOST = re.compile(r"\b(i'?m lost|what was i doing)\b", re.I)
 _QUESTION = re.compile(r"^\s*(how|what|why|when|where|can|could|should|do i|is|are|which)\b|\?\s*$", re.I)
 
 
@@ -57,6 +65,12 @@ def detect_intent(text):
         return "greeting"
     if _HELP.search(blob):
         return "help"
+    if _PARK.search(blob):
+        return "park"
+    if _RECALL.search(blob):
+        return "recall"
+    if _LOST.search(blob):
+        return "lost"
     if _WHERE.search(blob):
         return "where_am_i"
     if _NEXT.search(blob):
@@ -72,15 +86,16 @@ def detect_intent(text):
 
 def timeline(intent, *, tool=None, sources_count=0, provider=None, fallback=False):
     """Steps that light up in the chat, in order, from real facts only."""
+    clone = clone_name(intent.replace(":", " ") + " task")
     steps = [
-        {"id": "heard", "label": "Heard you", "state": "done"},
+        {"id": "heard", "label": "Heard you", "state": "done", "clone": clone},
         {"id": "understood", "label": f"Understood: {intent.replace('_', ' ').replace(':', ' ')}", "state": "done"},
     ]
     if tool:
         steps.append({"id": "worked", "label": f"Ran {tool.replace('_', ' ')} in the app", "state": "done"})
     elif intent.startswith("open:"):
         steps.append({"id": "worked", "label": f"Opened {SECTIONS.get(intent.split(':', 1)[1], 'that card')}", "state": "done"})
-    elif intent in ("greeting", "help", "thanks", "where_am_i", "next", "empty"):
+    elif intent in ("greeting", "help", "thanks", "where_am_i", "next", "empty", "park", "recall", "lost"):
         steps.append({"id": "worked", "label": "Answered from the app itself — no model needed", "state": "done"})
     elif sources_count:
         steps.append({"id": "worked", "label": f"Read {sources_count} saved past result{'s' if sources_count != 1 else ''}", "state": "done"})
@@ -113,6 +128,12 @@ def infer(intent, *, game=None, sources_count=0, scope=None, provider=None,
         text = ("I infer you want the lay of the land first: tell me a game and a job — "
                 "'show picks for Take 5', 'train Pick 3', 'how did picks do?' — and I will run it, not just talk about it.")
         evidence = ["app:workflows"]
+    elif intent in ("park", "recall", "lost"):
+        parked = FOCUS.recall()
+        text = (f"I infer you want your place kept: {len(parked)} parked "
+                f"thought{'s' if len(parked) != 1 else ''}, "
+                f"{FOCUS.where_am_i()['next_step']}")
+        evidence = [f"parked:{len(parked)}", "app:focus"]
     elif intent in ("where_am_i", "next"):
         text = ("I infer the clearest next move is the guided path in order: load past results, "
                 "teach the app, then look at number picks and check how they did. Say 'next' and I open the step.")
@@ -143,7 +164,7 @@ def infer(intent, *, game=None, sources_count=0, scope=None, provider=None,
     return out
 
 
-def local_reply(intent, *, game=None):
+def local_reply(intent, *, game=None, text=None):
     """Verbal persona reply for commands the app runs itself, or None.
 
     Returns (text, action) — action tells the frontend what to open so
@@ -174,6 +195,23 @@ def local_reply(intent, *, game=None):
         return (f"Done — {SECTIONS.get(section, section)} is open and lit up below. "
                 "Tell me the game or say 'next' and I'll keep driving.",
                 {"type": "open_section", "section": section})
+    if intent == "park":
+        m = _PARK.search(str(text or ""))
+        parked = FOCUS.park(m.group(1) if m else "")
+        return (f"Parked. {len(parked)} thought{'s' if len(parked) != 1 else ''} "
+                "kept — say 'what did i park' anytime. One next step: "
+                f"{FOCUS.where_am_i()['step']}.", None)
+    if intent == "recall":
+        parked = FOCUS.recall()
+        if not parked:
+            return ("Nothing parked yet — say 'park: <thought>' and I keep it.", None)
+        return ("Parked: " + "; ".join(parked) + ". One next step: "
+                f"{FOCUS.where_am_i()['step']}.", None)
+    if intent == "lost":
+        w = FOCUS.where_am_i()
+        return (f"You're on step {w['step_number']} of {w['of']}: {w['step']}. "
+                f"{w['next_step']} Parked thoughts: {len(w['parked'])}.",
+                {"type": "open_section", "section": "chat"})
     if intent == "empty":
         return ("I'm listening — type it or tap the mic and say it plain.", None)
     return None

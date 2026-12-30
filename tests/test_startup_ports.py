@@ -82,11 +82,11 @@ def test_no_global_prune_or_foreign_stop():
 def test_down_keeps_saved_data_and_identity_before_ready():
     start = read("start.sh")
     assert "compose_cmd down -v" not in start
-    assert "verify_app_identity || exit 1" in start
+    assert "verify_app_identity || {" in start
     # Identity is checked before the ready banner and startup trigger.
-    assert start.index("verify_app_identity || exit 1") < \
+    assert start.index("verify_app_identity || {") < \
         start.index("PocketProNYGames is ready")
-    assert start.index("verify_app_identity || exit 1") < \
+    assert start.index("verify_app_identity || {") < \
         start.rindex("trigger_startup_init")
     assert "PocketProNYGames" in start
     assert "/api/startup_status" in start
@@ -124,7 +124,7 @@ def test_windows_python_stub_is_skipped(tmp_path):
 def test_port_standard_shape():
     start = read("start.sh")
     resolver = read("scripts/resolve_host_ports.sh")
-    assert 'for host in ("0.0.0.0", "127.0.0.1")' in resolver
+    assert '"0.0.0.0"' in resolver and '"127.0.0.1"' in resolver and '"::1"' in resolver
     assert "for cand in py python python3" in resolver
     assert "nyg_run_bounded" in start and "nyg_run_bounded" in resolver
     # Build separate + re-resolve after build (already), now compose-up
@@ -134,24 +134,23 @@ def test_port_standard_shape():
         assert f"compose_up_retry {svc}" in start
 
 
-def test_localhost_only_no_wifi_link():
-    # Deo 2026-12-19: no WiFi/LAN links in the build; localhost only.
+def test_network_wifi_primary_local_second():
+    # Deo 2026-12-30 next-touch: WiFi network link primary, compose
+    # ports bare (bind 0.0.0.0), identity-probed 127.0.0.1 second,
+    # never localhost as a printed link.
     compose = read("docker-compose.yml")
     for svc in ("${BACKEND_PORT:-${BACKEND_HOST_PORT:-5002}}:5000",
                 "${FRONTEND_PORT:-${FRONTEND_HOST_PORT:-3002}}:80",
                 "${CHROMA_PORT:-${CHROMA_HOST_PORT:-8001}}:8000"):
-        assert f'"127.0.0.1:{svc}"' in compose
-    assert "0.0.0.0:${" not in compose
-    for rel in ("start.sh", "start-windows.ps1", "docker-compose.yml",
-                "backend/main.py", "backend/routes/health.py",
-                "backend/middleware/auth.py",
-                "frontend/src/components/Header.js", "README.md",
-                ".env.example"):
-        text = read(rel).lower()
-        assert "wifi" not in text, rel
-        assert "lan_ip" not in text, rel
-        assert "phone link" not in text, rel
-    assert not os.path.exists(os.path.join(ROOT, "scripts/wifi_link.sh"))
-    assert not os.path.exists(
-        os.path.join(ROOT, "backend/services/wifi_link.py"))
-    assert 'host="127.0.0.1"' in read("backend/main.py")
+        assert f'"{svc}"' in compose
+        assert f'"127.0.0.1:{svc}"' not in compose
+    start = read("start.sh")
+    assert "nyg_print_links" in start
+    assert "[step" in start  # verbose start, standard 7
+    assert "http://localhost" not in start
+    link = read("scripts/network_link.sh")
+    assert link.index("Network link (share via WiFi)") < \
+        link.index("Local link (this computer only)")
+    assert "LAN_IP" in link and "not available" in link
+    assert "PocketProNYGames</title>" in link  # identity-probed
+    assert 'host="0.0.0.0"' in read("backend/main.py")
