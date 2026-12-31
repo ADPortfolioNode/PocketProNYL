@@ -125,7 +125,7 @@ export function buildGoals({ apiBase, game, onOpenSection }) {
             const numbers = ctx.prediction.predicted_main_numbers
               || ctx.prediction.numbers || ctx.prediction.primary || [];
             return numbers.length
-              ? `Picks: ${numbers.join(' · ')} — ideas only, they never change the odds.`
+              ? `Picks: ${numbers.join(' · ')} — continuity over game history, graded against the next real draw.`
               : 'Picks made — open the picks card below.';
           },
         },

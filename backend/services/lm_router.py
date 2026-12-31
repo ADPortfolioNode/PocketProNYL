@@ -47,6 +47,8 @@ class LMRouter:
         aliases = {
             "openai": "chatgpt",
             "chat_gpt": "chatgpt",
+            "llama": "ollama",
+            "free_llama": "ollama",
         }
         return aliases.get(provider, provider)
 

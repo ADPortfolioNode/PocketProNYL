@@ -236,3 +236,18 @@ def test_all_fail_falls_back_to_retrieved_text():
     assert result["lm_provider"] == "retrieved_text"
     assert "local ChromaDB context only" in result["response"]
     assert "1 2 3 4 5" in result["response"]
+
+
+def test_llama_alias_routes_to_local_ollama():
+    router = LMRouter(providers={"ollama": FakeClient("ollama answer")})
+    result = asyncio.run(router.generate_with_provider("hi", "llama"))
+    assert result["provider"] == "ollama"
+    assert result["response"] == "ollama answer"
+
+
+def test_selector_lists_every_chain_provider_with_llama_last():
+    text = (ROOT / "frontend/src/components/ChatPanelRAG.js").read_text()
+    for value in ["auto", "gemini", "groq", "grok", "chatgpt", "ollama"]:
+        assert f"value: '{value}'" in text
+    assert text.index("value: 'ollama'") > text.index("value: 'chatgpt'")
+    assert "Llama local (free, Ollama)" in text

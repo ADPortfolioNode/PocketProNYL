@@ -19,6 +19,81 @@ class ReweightRequest(BaseModel):
     game: str
 
 
+class ContinuityRequest(BaseModel):
+    game: str
+    history: list[list[int]] = []
+
+
+class HeisenbergRequest(BaseModel):
+    game: str
+    pairs: list[dict] = []
+
+
+@router.post("/api/continuity_cnn")
+async def continuity_cnn_route(request: ContinuityRequest):
+    """CNN-simulated pick continuity over game history.
+
+    Accuracy goal: continuity over the game's history, reward-tuned by
+    walk-forward simulation. Proof stays the next real draw.
+    """
+    from prediction.config.loader import game_rules_from_config
+    from services.continuity_cnn import continuity_cnn
+
+    try:
+        game_key = _require_game_key(request.game)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    rules = game_rules_from_config(game_key)
+    # Previous game history is ground truth; experiments are previous
+    # attempts. Caller history overrides only when explicitly supplied.
+    inputs = await asyncio.to_thread(_ground_truth_inputs, game_key)
+    history = request.history or inputs["history"]
+    result = await asyncio.to_thread(
+        continuity_cnn, history,
+        rules.primary_min, rules.primary_max, rules.primary_count,
+        attempts=inputs["attempts"])
+    return {"game": game_key,
+            "inputs": {**inputs["provenance"],
+                       "history_source": "caller" if request.history
+                       else "ground_truth"},
+            **result}
+
+
+def _ground_truth_inputs(game_key):
+    from services.ground_truth_inputs import load_ground_truth_inputs
+    return load_ground_truth_inputs(game_key)
+
+
+@router.post("/api/heisenberg")
+async def heisenberg_route(request: HeisenbergRequest):
+    """Heisenberg uncertainty narrowing.
+
+    Past suggestions = previous attempts (ledger + experiments graded
+    against their target real draw); momentum from previous game
+    history ground truth. Caller pairs override only when supplied.
+    Proof stays the next real draw.
+    """
+    from prediction.config.loader import game_rules_from_config
+    from services.heisenberg import heisenberg
+
+    try:
+        game_key = _require_game_key(request.game)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    rules = game_rules_from_config(game_key)
+    inputs = await asyncio.to_thread(_ground_truth_inputs, game_key)
+    pairs = request.pairs or inputs["attempts"]
+    result = await asyncio.to_thread(
+        heisenberg, pairs,
+        rules.primary_min, rules.primary_max, rules.primary_count,
+        history=inputs["history"])
+    return {"game": game_key,
+            "inputs": {**inputs["provenance"],
+                       "pairs_source": "caller" if request.pairs
+                       else "ground_truth_attempts"},
+            **result}
+
+
 @router.get("/api/accuracy_report")
 async def accuracy_report(
     game: str = Query(..., description="Game key, e.g. take5"),
