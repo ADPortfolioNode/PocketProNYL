@@ -141,7 +141,7 @@ def infer(intent, *, game=None, sources_count=0, scope=None, provider=None,
     elif sources_count:
         text = (f"I infer from {sources_count} saved past result{'s' if sources_count != 1 else ''} in {where} "
                 f"(answered by {provider or 'retrieved text'}): the answer above is grounded in those draws, "
-                "and picks remain ideas — they never change the odds of a draw.")
+                "and pick accuracy is continuity over game history, graded against the next real draw.")
         evidence = [f"sources:{sources_count}", f"scope:{where}"]
     elif retrieval == "failed":
         text = ("I infer I could not check saved results this time, so treat the answer with care; "

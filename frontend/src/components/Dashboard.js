@@ -1597,7 +1597,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
             : isTrained
               ? 'Ask below, tap Picks, or check How picks did — the real record.'
               : 'Past results are loaded. Teach the app (More) so picks use what it learned.'}
-          {' '}Picks never change the odds of a draw.
+          {' '}Pick accuracy is continuity over game history, graded against the next real draw.
         </p>
       </div>
       <nav className="reduction-subnav" aria-label="PocketProNYGames views">

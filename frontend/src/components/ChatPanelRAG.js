@@ -10,9 +10,12 @@ const API_BASE = getApiBase();
 const CHAT_REQUEST_TIMEOUT_MS = 120000;
 
 const LM_OPTIONS = [
-  { value: 'auto', label: 'Auto' },
-  { value: 'gemini', label: 'Gemini' },
+  { value: 'auto', label: 'Auto (free first)' },
+  { value: 'gemini', label: 'Gemini (free)' },
+  { value: 'groq', label: 'Groq (free API)' },
+  { value: 'grok', label: 'Grok' },
   { value: 'chatgpt', label: 'ChatGPT' },
+  { value: 'ollama', label: 'Llama local (free, Ollama)' },
 ];
 
 const GAME_DISPLAY_NAMES = {
