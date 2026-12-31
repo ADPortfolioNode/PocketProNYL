@@ -24,6 +24,12 @@ class ContinuityRequest(BaseModel):
     history: list[list[int]] = []
 
 
+class DrillRequest(BaseModel):
+    game: str
+    history: list[list[int]] = []
+    max_rounds: int = 20
+
+
 class HeisenbergRequest(BaseModel):
     game: str
     pairs: list[dict] = []
@@ -62,6 +68,36 @@ async def continuity_cnn_route(request: ContinuityRequest):
 def _ground_truth_inputs(game_key):
     from services.ground_truth_inputs import load_ground_truth_inputs
     return load_ground_truth_inputs(game_key)
+
+
+@router.post("/api/cnn_drill")
+async def cnn_drill_route(request: DrillRequest):
+    """Drill CNN weights/balances by recursive retrodiction.
+
+    Pattern formulae (decade/parity continuity) + kernel weights +
+    per-number balances drilled on train retrodiction trials until
+    validation retrodiction accuracy increases; untouched outer
+    holdout walk-forward is the transfer measure. Proof: next draw.
+    """
+    from prediction.config.loader import game_rules_from_config
+    from services.continuity_cnn import drill_cnn
+
+    try:
+        game_key = _require_game_key(request.game)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    rules = game_rules_from_config(game_key)
+    inputs = await asyncio.to_thread(_ground_truth_inputs, game_key)
+    history = request.history or inputs["history"]
+    result = await asyncio.to_thread(
+        drill_cnn, history,
+        rules.primary_min, rules.primary_max, rules.primary_count,
+        max_rounds=request.max_rounds)
+    return {"game": game_key,
+            "inputs": {**inputs["provenance"],
+                       "history_source": "caller" if request.history
+                       else "ground_truth"},
+            **result}
 
 
 @router.post("/api/heisenberg")

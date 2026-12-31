@@ -80,7 +80,8 @@ def heisenberg(pairs, lo=1, hi=39, count=5, history=None):
     # Narrow: keep the strongest posterior band, at least count*3 numbers,
     # at most half the pool — narrowing must actually narrow.
     ranked = sorted(pool, key=lambda n: (-post[n], n))
-    keep = max(count * 3, min(len(pool) // 2, count * 4))
+    positive = [n for n in ranked if post[n] > 0]
+    keep = max(count, min(len(pool) // 2, len(positive)))
     narrowed = sorted(ranked[:keep])
     picks = sorted(ranked[:count])
     chance_hits = suggested_total * count / len(pool)
@@ -102,6 +103,86 @@ def heisenberg(pairs, lo=1, hi=39, count=5, history=None):
         "narrowing_ratio": round(len(narrowed) / len(pool), 4),
         "picks": picks,
         "posterior": {str(n): round(post[n], 3) for n in narrowed},
+        "retrodiction": retrodiction_loo(hist, lo, hi, count),
         "proof": "Narrowed picks graded against the next real draw; "
                  "past-pair analysis is measurement, not proof.",
+    }
+
+
+def _side_scores(draws, lo, hi, decay=0.5):
+    """Distance-weighted number scores from draws ordered nearest-first."""
+    scores = {n: 0.0 for n in range(lo, hi + 1)}
+    for dist, draw in enumerate(draws, start=1):
+        w = decay ** (dist - 1)
+        for n in draw:
+            scores[n] += w
+    return scores
+
+
+def _estimate(before, after, lo, hi, count, decay=0.5):
+    """Estimate a missing middle draw from both sides (retrodiction).
+
+    before/after: draws nearest-first on each side. Two-state weighting:
+    each side contributes distance-decayed number scores, plus slot
+    interpolation credit near the average of the neighbouring slot
+    values. after=[] is the past-only (forward) estimator.
+    """
+    scores = _side_scores(before, lo, hi, decay)
+    for n, v in _side_scores(after, lo, hi, decay).items():
+        scores[n] += v
+    if before and after:
+        for a, b in zip(before[0], after[0]):
+            mid = (a + b) / 2.0
+            for n in scores:
+                scores[n] += 0.5 * math.exp(-((n - mid) ** 2) / 8.0)
+    ranked = sorted(scores, key=lambda n: (-scores[n], n))
+    return sorted(ranked[:count]), scores
+
+
+def retrodiction_loo(history, lo=1, hi=39, count=5, window=5):
+    """Leave-one-out grading: hide each middle draw, estimate it from
+    before-only vs before+after, grade hits and slot-error variance.
+
+    This is the measured analog of the video's 21%: variance of the
+    two-sided estimate vs the past-only estimate on known draws.
+    Measurement on past draws, not proof of future accuracy.
+    """
+    hist = [d for d in (_clean(d, lo, hi) for d in (history or [])) if d]
+    if len(hist) < 5:
+        return {"status": "need_history", "history_draws": len(hist),
+                "message": "Need at least 5 ground-truth draws for "
+                           "leave-one-out retrodiction grading."}
+    results = {}
+    for mode in ("past_only", "two_sided"):
+        hits = trials = 0
+        errors = []
+        for i in range(1, len(hist) - 1):
+            before = hist[max(0, i - window):i][::-1]
+            after = hist[i + 1:i + 1 + window] if mode == "two_sided" else []
+            picks, _ = _estimate(before, after, lo, hi, count)
+            actual = hist[i]
+            hits += len(set(picks) & set(actual))
+            trials += 1
+            errors.extend(b - a for a, b in zip(picks, actual))
+        mse = sum(e * e for e in errors) / len(errors)
+        results[mode] = {"trials": trials, "hits": hits,
+                         "hits_per_draw": round(hits / trials, 4),
+                         "slot_error_mse": round(mse, 4)}
+    past_var = results["past_only"]["slot_error_mse"]
+    two_var = results["two_sided"]["slot_error_mse"]
+    reduction = (round((past_var - two_var) / past_var * 100, 2)
+                 if past_var else 0.0)
+    # Forward picks: past-only estimator (no future exists yet), tuned
+    # by the same window the LOO grading just measured.
+    forward, _ = _estimate(hist[-window:][::-1], [], lo, hi, count)
+    return {
+        "status": "ok",
+        "model": "two_sided_retrodiction_loo",
+        "history_draws": len(hist), "window": window,
+        **results,
+        "variance_reduction_pct": reduction,
+        "chance_hits_per_draw": round(count * count / (hi - lo + 1), 4),
+        "forward_picks": forward,
+        "proof": "Leave-one-out grades estimates against known middle "
+                 "draws; forward picks graded against the next real draw.",
     }
