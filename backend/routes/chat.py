@@ -36,6 +36,38 @@ async def llm_status():
     return lm_router.status()
 
 
+@router.get("/api/concierge/actions")
+async def concierge_actions():
+    """System actions the concierge can run from conversation."""
+    from services.concierge_actions import list_actions
+    return {"actions": list_actions()}
+
+
+class ConciergeActionRequest(BaseModel):
+    game: Optional[str] = None
+
+
+@router.post("/api/concierge/actions/{action_id}")
+async def concierge_action_run(action_id: str, request: ConciergeActionRequest):
+    """Run a system action (train/tune) — same handler as conversation."""
+    from services.concierge_actions import ACTIONS, action_payload
+    action = ACTIONS.get(action_id)
+    if not action:
+        raise HTTPException(status_code=404, detail=f"Unknown action: {action_id}")
+    game = request.game or "all"
+    result = await execute_chat_tool(action["tool"], {"game": game})
+    return {"result": result, "action": action_payload(action_id, game, result)}
+
+
+@router.get("/api/concierge/actions/{action_id}/status")
+async def concierge_action_status(action_id: str, game: Optional[str] = None):
+    """Live status as a timestamped thread event (append, never relabel)."""
+    from services.concierge_actions import ACTIONS, status_event
+    if action_id not in ACTIONS:
+        raise HTTPException(status_code=404, detail=f"Unknown action: {action_id}")
+    return status_event(action_id, game)
+
+
 @router.get("/api/tuning_status")
 async def tuning_status():
     """Return current background per-game suggestion-tuning activity."""
@@ -143,6 +175,15 @@ class ChatResponse(BaseModel):
     intent: Optional[str] = None
 
 
+def _system_action_for_tool(tool_name, tool_params, tool_result):
+    from services.concierge_actions import ACTIONS, action_payload
+    for action_id, action in ACTIONS.items():
+        if action["tool"] == tool_name:
+            return action_payload(
+                action_id, (tool_params or {}).get("game") or "all", tool_result)
+    return {"type": "open_section", "section": "tuning"}
+
+
 def _surface_lm_error(lm_response: str, chain_error: Optional[str] = None) -> str:
     """Replace the old generic apology with the surfaced chain error.
 
@@ -222,8 +263,7 @@ async def chat(request: ChatRequest):
                 intent=intent,
                 inference=infer(intent, game=(tool_params or {}).get("game"), tool=tool_name),
                 timeline=timeline(intent, tool=tool_name),
-                action={"type": "open_section",
-                        "section": "train" if tool_name == "train_models" else "tuning"},
+                action=_system_action_for_tool(tool_name, tool_params, tool_result),
                 rag_trace={
                     "rag_enabled": request.use_rag,
                     "retrieval": "skipped",

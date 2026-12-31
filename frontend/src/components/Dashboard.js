@@ -1575,7 +1575,7 @@ export default function Dashboard({ startupStatus = { status: 'unknown', progres
               onActivityChange={setChatIsActive}
               prefill={chatPrefill}
               onAction={(action) => {
-                if (action?.type === 'open_section' && action.section) openSection(action.section);
+                if ((action?.type === 'open_section' || action?.type === 'system_action') && action.section) openSection(action.section);
               }}
             />
         </div>

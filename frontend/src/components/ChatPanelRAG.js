@@ -183,6 +183,30 @@ function ConciergeTimeline({ steps }) {
   );
 }
 
+// System-action card rendered in the thread when the action fires.
+// Status arrives as timestamped thread events appended in order; the
+// thread scrolls with the chat. Old event labels never change.
+export function ConciergeActionCard({ action, threadEvents }) {
+  if (!action || action.type !== 'system_action') return null;
+  const events = threadEvents?.length
+    ? threadEvents
+    : (action.thread_event ? [action.thread_event] : []);
+  return (
+    <div className="concierge-action-card" aria-label={action.label}>
+      <strong>{action.card?.title || action.label}</strong>
+      <span> {action.game && action.game !== 'all' ? action.game : 'all games'}</span>
+      <ol className="concierge-thread" aria-label="Action thread">
+        {events.map((event, i) => (
+          <li key={`${event.at || i}-${i}`} className={`concierge-thread-event ${event.state || 'done'}`}>
+            <time>{event.at ? new Date(event.at * 1000).toLocaleTimeString() : ''}</time>
+            <span>{event.label}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 function ConciergeInference({ inference }) {
   if (!inference?.inference) return null;
   const u = inference.uncertainty;
@@ -252,6 +276,36 @@ const ChatPanelRAG = ({ game = null, isExpanded = false, onActivityChange = null
   useEffect(() => {
     if (onActivityChange) onActivityChange(isLoading);
   }, [isLoading, onActivityChange]);
+
+  // Scrolling thread over time: while a system action runs, poll its
+  // status endpoint and APPEND each new event. Labels already shown
+  // never change; identical repeats are not re-appended.
+  useEffect(() => {
+    const idx = messages.length - 1;
+    const action = messages[idx]?.action;
+    if (!action || action.type !== 'system_action' || !action.running) return undefined;
+    let stopped = false;
+    const timer = setInterval(async () => {
+      try {
+        const qs = action.game ? `?game=${encodeURIComponent(action.game)}` : '';
+        const res = await fetchWithTimeout(
+          `${API_BASE}${action.status_endpoint}${qs}`, {}, 10000);
+        const data = await res.json().catch(() => ({}));
+        if (stopped || !data.thread_event) return;
+        setMessages((prev) => prev.map((msg, i) => {
+          if (i !== idx) return msg;
+          const events = msg.threadEvents || [];
+          const last = events[events.length - 1];
+          const next = last && last.label === data.thread_event.label
+            ? events : [...events, data.thread_event];
+          return { ...msg, threadEvents: next,
+                   action: { ...msg.action, running: Boolean(data.running) } };
+        }));
+        if (!data.running) clearInterval(timer);
+      } catch { /* next poll retries; thread keeps what it has */ }
+    }, 3000);
+    return () => { stopped = true; clearInterval(timer); };
+  }, [messages]);
 
   useEffect(() => {
     try {
@@ -362,6 +416,7 @@ const ChatPanelRAG = ({ game = null, isExpanded = false, onActivityChange = null
           inference: data.inference || null,
           timeline: data.timeline || [],
           action: data.action || null,
+          threadEvents: data.action?.thread_event ? [data.action.thread_event] : [],
           ragTrace: data.rag_trace ? {
             tool: Boolean(data.tool_name),
             ragEnabled: data.rag_trace.rag_enabled,
@@ -549,6 +604,9 @@ const ChatPanelRAG = ({ game = null, isExpanded = false, onActivityChange = null
               </details>
             )}
 
+            {msg.sender === 'bot' && (
+              <ConciergeActionCard action={msg.action} threadEvents={msg.threadEvents} />
+            )}
             {msg.sender === 'bot' && <ConciergeTimeline steps={msg.timeline} />}
             {msg.sender === 'bot' && <ConciergeInference inference={msg.inference} />}
             {msg.sender === 'bot' && msg.ragTrace && (
