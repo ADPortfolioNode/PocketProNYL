@@ -63,3 +63,6 @@ startup_*.log
 *.db
 *.sqlite
 *.sqlite3
+
+# Never bake a local API URL into the bundle (WiFi same-origin rule)
+.env*

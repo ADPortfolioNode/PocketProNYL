@@ -35,3 +35,30 @@ suggestion vs the next real draw, backtest simulated, no edge claim).
 11. **Optimized workflow** — docs/BUILD_WORKFLOW.md +
     scripts/workflow_preflight.py before the one approval card;
     dynamic counts, zero regression, full suite once.
+
+## Jan 1 2027 next-touch todo (Deo: one by one, merge once each)
+
+Audit first, gaps only, against main `d7a9a50a` (PR #70):
+
+1. **Dynamic WiFi (SBA PR #42 pattern)** — nginx already
+   `server_name _;` + `no-store` index.html and compose bakes an
+   empty API base; gap was `apiBase.js` returning a baked
+   `REACT_APP_API_BASE` on a private-LAN origin. Now a private-LAN
+   page origin (192.168/10/172.16-31) always uses same-origin /api
+   through the nginx proxy, ignoring baked/stale API URL and any
+   backend_host; `frontend/.dockerignore` excludes `.env*` so no
+   local API URL can bake into the bundle. Guarded by
+   `tests/test_deploy_config.py` + `apiBase.test.js`.
+2. **Recursive spider** — was missing (only a nested-record comment
+   in ingest). `backend/services/endpoint_spider.py` +
+   `GET /api/spider?path=&depth=`: children can be parents
+   (root -> game -> dataset -> rows/metadata/resource forms),
+   path-addressed, cycle + depth guards, dynamic counts from
+   `DATASET_ENDPOINTS` only, open-by-hand URLs, fetches nothing
+   remote, invents no data.
+3. **Thread scroll over time** — action thread events already
+   timestamped appends with labels never changing (PR #69); gap was
+   chat messages carrying no timestamp. Every message is now stamped
+   at append time and rendered with its time; the append rule is the
+   exported pure `appendThreadEvent` (labels never change, identical
+   repeat not re-appended, input untouched).
