@@ -89,3 +89,28 @@ test('REDUCTION: voice toggle, heavy chips, choice row after reply', async () =>
   expect(cancel).toHaveBeenCalled();
   delete window.speechSynthesis;
 });
+
+test('thread over time: timestamped appends, labels never change', async () => {
+  const { appendThreadEvent } = require('./ChatPanelRAG');
+  const first = { at: 1, label: 'Train started', state: 'active' };
+  const events = appendThreadEvent([], first);
+  const grown = appendThreadEvent(events, { at: 2, label: 'Train done', state: 'done' });
+  expect(grown.map((e) => e.label)).toEqual(['Train started', 'Train done']);
+  expect(events).toHaveLength(1); // original untouched, append only
+  expect(appendThreadEvent(grown, { at: 3, label: 'Train done' })).toBe(grown);
+
+  act(() => { root.render(<ChatPanelRAG game="take5" isExpanded />); });
+  const input = container.querySelector('[aria-label="Chat message input"]');
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
+  act(() => {
+    setter.call(input, 'show picks');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const send = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Send');
+  await act(async () => { send.click(); });
+  await flush();
+  // greeting + user + bot, each rendered with its own timestamp
+  const times = container.querySelectorAll('time.message-time');
+  expect(times.length).toBeGreaterThanOrEqual(3);
+  times.forEach((t) => expect(t.getAttribute('datetime')).toBeTruthy());
+});

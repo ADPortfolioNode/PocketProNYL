@@ -183,6 +183,17 @@ function ConciergeTimeline({ steps }) {
   );
 }
 
+// Thread over time (Deo 2027-01-01): events/messages are appended
+// with their timestamp; labels already shown never change and an
+// identical repeat is not re-appended. Pure: input array untouched.
+export function appendThreadEvent(events, event) {
+  const list = events || [];
+  if (!event) return list;
+  const last = list[list.length - 1];
+  if (last && last.label === event.label) return list;
+  return [...list, event];
+}
+
 // System-action card rendered in the thread when the action fires.
 // Status arrives as timestamped thread events appended in order; the
 // thread scrolls with the chat. Old event labels never change.
@@ -233,7 +244,7 @@ const LIVE_TIMELINE = [
 
 const ChatPanelRAG = ({ game = null, isExpanded = false, onActivityChange = null, prefill = null, onAction = null }) => {
   const [messages, setMessages] = useState(() => ([
-    { sender: 'bot', text: buildGreeting(game), sources: [] },
+    { sender: 'bot', text: buildGreeting(game), sources: [], at: Date.now() },
   ]));
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -294,10 +305,7 @@ const ChatPanelRAG = ({ game = null, isExpanded = false, onActivityChange = null
         if (stopped || !data.thread_event) return;
         setMessages((prev) => prev.map((msg, i) => {
           if (i !== idx) return msg;
-          const events = msg.threadEvents || [];
-          const last = events[events.length - 1];
-          const next = last && last.label === data.thread_event.label
-            ? events : [...events, data.thread_event];
+          const next = appendThreadEvent(msg.threadEvents, data.thread_event);
           return { ...msg, threadEvents: next,
                    action: { ...msg.action, running: Boolean(data.running) } };
         }));
@@ -321,7 +329,7 @@ const ChatPanelRAG = ({ game = null, isExpanded = false, onActivityChange = null
     greetedGameRef.current = game;
     setMessages((prev) => {
       if (prev.length === 1 && prev[0]?.sender === 'bot') {
-        return [{ sender: 'bot', text: buildGreeting(game), sources: [] }];
+        return [{ sender: 'bot', text: buildGreeting(game), sources: [], at: Date.now() }];
       }
       return prev;
     });
@@ -356,7 +364,7 @@ const ChatPanelRAG = ({ game = null, isExpanded = false, onActivityChange = null
     const tuningIntent = /(optimi[sz]e|tune|tuning|retune|re-tune|suggestion)/i.test(text);
     const toolGame = detectGameFromPrompt(text, game);
 
-    setMessages((prev) => [...prev, { sender: 'user', text }]);
+    setMessages((prev) => [...prev, { sender: 'user', text, at: Date.now() }]);
     setInput('');
     setPendingTrace(
       (trainIntent && !tuningIntent) || tuningIntent
@@ -408,6 +416,7 @@ const ChatPanelRAG = ({ game = null, isExpanded = false, onActivityChange = null
         ...prev,
         {
           sender: 'bot',
+          at: Date.now(),
           text: data.response || "Sorry, I didn't get a response.",
           sources: data.sources || [],
           contextUsed: Boolean(data.context_used),
@@ -435,6 +444,7 @@ const ChatPanelRAG = ({ game = null, isExpanded = false, onActivityChange = null
         ...prev,
         {
           sender: 'bot',
+          at: Date.now(),
           text: `I'm here — that didn't reach me cleanly (${error?.message || 'chat service unreachable'}). Nothing ran and nothing was faked; try again, or tap a starter below.`,
           sources: [],
           inference: { always_infers: true, inference: 'I infer the connection, not your ask, is the blocker; next move is retry once the backend answers.' },
@@ -498,7 +508,7 @@ const ChatPanelRAG = ({ game = null, isExpanded = false, onActivityChange = null
 
   const clearChat = () => {
     if (isLoading) return;
-    setMessages([{ sender: 'bot', text: buildGreeting(game), sources: [] }]);
+    setMessages([{ sender: 'bot', text: buildGreeting(game), sources: [], at: Date.now() }]);
   };
 
   const panelClassName = `chat-panel-rag ${isExpanded || isLoading ? 'is-expanded' : 'is-compact'}`;
@@ -564,7 +574,7 @@ const ChatPanelRAG = ({ game = null, isExpanded = false, onActivityChange = null
 
       <div className="chat-window-rag">
         {messages.map((msg, index) => (
-          <div key={index} className={`chat-message-rag ${msg.sender}`}>
+          <div key={`${msg.at || 'msg'}-${index}`} className={`chat-message-rag ${msg.sender}`}>
             <div className="message-container">
               <div className="message-bubble">
                 {msg.sender === 'user' ? (
@@ -573,6 +583,14 @@ const ChatPanelRAG = ({ game = null, isExpanded = false, onActivityChange = null
                   <div dangerouslySetInnerHTML={{ __html: renderMarkdown(msg.text) }} />
                 )}
               </div>
+              {msg.at && (
+                <time
+                  className="message-time"
+                  dateTime={new Date(msg.at).toISOString()}
+                >
+                  {new Date(msg.at).toLocaleTimeString()}
+                </time>
+              )}
               {msg.sender === 'bot' && (
                 <div className="message-meta">
                   {msg.lmProvider && (
